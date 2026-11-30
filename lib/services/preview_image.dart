@@ -13,18 +13,27 @@ const _maxSide = 1280;
 ///
 /// data URL (~100–250 KB) được gửi kèm body /api/submissions; BE kiểm tra
 /// magic bytes, encode lại JPEG rồi lưu file, trả về `previewUrl`.
-Future<({String? dataUrl, String? error})?> pickPreviewImage() async {
+///
+/// [onFile] gọi khi người dùng ĐÃ chọn file (trước khi thu nhỏ) → lúc này mới
+/// hiện spinner; đang mở hộp chọn file / huỷ thì không.
+Future<({String? dataUrl, String? error})?> pickPreviewImage({
+  void Function()? onFile,
+}) async {
   final file = await _pickFile();
   if (file == null) return null;
+  onFile?.call();
   return _shrink(file);
 }
 
 /// Icon website: cạnh dài tối đa 256px, PNG (giữ nền trong suốt).
 /// BE (/api/submissions, field `customIcon`) encode lại PNG rồi trả
 /// `customIconUrl`.
-Future<({String? dataUrl, String? error})?> pickIconImage() async {
+Future<({String? dataUrl, String? error})?> pickIconImage({
+  void Function()? onFile,
+}) async {
   final file = await _pickFile();
   if (file == null) return null;
+  onFile?.call();
   return _shrink(file, maxSide: 256, png: true);
 }
 
@@ -32,10 +41,17 @@ Future<html.File?> _pickFile() {
   final input = html.FileUploadInputElement()
     ..accept = 'image/png,image/jpeg,image/webp';
   final picked = Completer<html.File?>();
+  void done(html.File? f) {
+    if (!picked.isCompleted) picked.complete(f);
+  }
+
   input.onChange.first.then((_) {
     final files = input.files;
-    picked.complete(files != null && files.isNotEmpty ? files.first : null);
+    done(files != null && files.isNotEmpty ? files.first : null);
   });
+  // Bấm Huỷ trong hộp chọn file: không có `change` → nghe `cancel`
+  // (Chrome/Edge 113+, Firefox 91+), tránh treo Future mãi.
+  input.on['cancel'].first.then((_) => done(null));
   input.click();
   return picked.future;
 }
@@ -86,13 +102,15 @@ Future<({String? dataUrl, String? error})> _shrink(
   // Không giới hạn dung lượng ảnh gốc: luôn thu nhỏ còn cạnh dài 1280px +
   // nén JPEG (~100–300 KB) trước khi gửi.
 
+  // Blob URL thay cho FileReader → không phải base64 cả file gốc (ảnh vài MB
+  // base64 rất chậm + tốn RAM); trình duyệt decode thẳng từ file.
+  final src = html.Url.createObjectUrlFromBlob(file);
   try {
-    final reader = html.FileReader()..readAsDataUrl(file);
-    await reader.onLoad.first;
-    final src = reader.result as String;
-
     final img = html.ImageElement(src: src);
-    await img.onLoad.first;
+    await Future.any([
+      img.onLoad.first,
+      img.onError.first.then((_) => throw StateError('decode failed')),
+    ]);
     final w = img.naturalWidth;
     final h = img.naturalHeight;
     if (w == 0 || h == 0) throw StateError('empty image');
@@ -113,6 +131,8 @@ Future<({String? dataUrl, String? error})> _shrink(
     );
   } catch (_) {
     return (dataUrl: null, error: 'Không đọc được ảnh này, thử ảnh khác');
+  } finally {
+    html.Url.revokeObjectUrl(src);
   }
 }
 

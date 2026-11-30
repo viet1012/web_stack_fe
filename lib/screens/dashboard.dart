@@ -649,7 +649,8 @@ class _DashboardState extends State<Dashboard>
           x.isPrivate != y.isPrivate ||
           x.owner != y.owner ||
           x.ownerName != y.ownerName ||
-          x.previewImage != y.previewImage) {
+          x.previewImage != y.previewImage ||
+          x.customIcon != y.customIcon) {
         return false;
       }
     }

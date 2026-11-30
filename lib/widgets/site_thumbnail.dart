@@ -11,6 +11,7 @@ import '../services/status_store.dart';
 import '../services/website_service.dart';
 import '../theme/dash_theme.dart';
 import '../services/screenshot_store.dart';
+import 'auto_fit_image.dart';
 import 'dash_ui.dart';
 
 enum ThumbKind { dashboard, table, camera, printer, map }
@@ -159,12 +160,9 @@ class _SiteThumbnailState extends State<SiteThumbnail> {
         fit: StackFit.expand,
         children: [
           ColoredBox(color: c.surface2),
-          Image(
+          AutoFitImage(
             image: previewImageProvider(src),
-            fit: BoxFit.cover,
-            alignment: Alignment.topCenter,
-            gaplessPlayback: true,
-            errorBuilder: (_, _, _) => ThumbPlaceholder(
+            errorBuilder: (_) => ThumbPlaceholder(
               kind: thumbKindFor(widget.website),
               color: tagColor(widget.website.type),
             ),

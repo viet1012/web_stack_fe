@@ -11,6 +11,7 @@ import '../services/preview_image.dart';
 import '../services/submission_store.dart';
 import '../services/website_service.dart';
 import '../theme/dash_theme.dart';
+import 'auto_fit_image.dart';
 import 'login_dialog.dart' show ensureLoggedIn;
 import 'form_ui.dart';
 
@@ -121,8 +122,11 @@ class _UploadDialogState extends State<UploadDialog> {
 
   Future<void> _pickImage() async {
     if (_picking) return;
-    setState(() => _picking = true);
-    final r = await pickPreviewImage();
+    final r = await pickPreviewImage(
+      onFile: () {
+        if (mounted) setState(() => _picking = true);
+      },
+    );
     if (!mounted) return;
     setState(() {
       _picking = false;
@@ -139,8 +143,11 @@ class _UploadDialogState extends State<UploadDialog> {
 
   Future<void> _pickIcon() async {
     if (_pickingIcon) return;
-    setState(() => _pickingIcon = true);
-    final r = await pickIconImage();
+    final r = await pickIconImage(
+      onFile: () {
+        if (mounted) setState(() => _pickingIcon = true);
+      },
+    );
     if (!mounted) return;
     setState(() {
       _pickingIcon = false;
@@ -855,12 +862,7 @@ class _PreviewPicker extends StatelessWidget {
                   ),
                 )
               : has
-              ? Image(
-                  image: previewImageProvider(image!),
-                  fit: BoxFit.cover,
-                  alignment: Alignment.topCenter,
-                  gaplessPlayback: true,
-                )
+              ? AutoFitImage(image: previewImageProvider(image!))
               : ColoredBox(
                   color: c.surface2,
                   child: Center(
