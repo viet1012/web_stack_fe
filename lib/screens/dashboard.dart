@@ -1163,8 +1163,9 @@ class _DashboardState extends State<Dashboard>
             ),
             // Dùng lại WebsiteCard (giống hệt card trong lưới: preview, chấm
             // trạng thái, nút mở/copy, theo nút ẩn/hiện preview ở header).
-            // Độ rộng card theo cùng quy tắc lưới (tối thiểu 260px); không đủ
-            // chỗ cho cả 5 → cuộn ngang.
+            // Độ rộng card theo cùng quy tắc lưới (tối thiểu 260px); nhiều hơn
+            // số card vừa 1 hàng → xuống hàng (không cuộn ngang, vì trên web
+            // chuột không cuộn ngang được → site thứ 7+ bị khuất).
             LayoutBuilder(
               builder: (context, cons) {
                 const gap = 12.0;
@@ -1172,55 +1173,62 @@ class _DashboardState extends State<Dashboard>
                 final fit = ((cons.maxWidth + gap) / (minW + gap))
                     .floor()
                     .clamp(1, 99);
-                final scroll = items.length > fit;
                 final cardW = (cons.maxWidth - gap * (fit - 1)) / fit;
 
-                final row = IntrinsicHeight(
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      for (var i = 0; i < items.length; i++) ...[
-                        if (i > 0) const SizedBox(width: gap),
-                        SizedBox(
-                          width: scroll ? minW : cardW,
-                          // Kéo thả để đổi thứ tự (lưu itpro.favOrder).
-                          child: _FavSlot(
-                            id: items[i].id,
-                            width: scroll ? minW : cardW,
-                            onDrop: (dragId) =>
-                                _moveFav(items, dragId, items[i].id),
-                            card: RepaintBoundary(
-                              child: WebsiteCard(
-                                key: ValueKey('freq-${items[i].id}'),
-                                website: items[i],
-                                status: store.of(items[i].url.trim()),
-                                meta: shots.of(items[i].url.trim()),
-                                showPreview: _showPreview,
-                                onOpen: () => _open(items[i]),
-                                onOpenLive: () => _openLive(items[i]),
-                                starred: _starred.contains(items[i].id),
-                                onToggleStar: () => _toggleStar(items[i]),
-                                onEdit: auth.isAdmin
-                                    ? () => _editSite(items[i])
-                                    : null,
-                              ),
-                            ),
-                          ),
-                        ),
+                Widget rowOf(int start) {
+                  final end = (start + fit).clamp(0, items.length);
+                  return IntrinsicHeight(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        for (var i = start; i < end; i++) ...[
+                          if (i > start) const SizedBox(width: gap),
+                          _favCard(items, i, cardW),
+                        ],
                       ],
-                    ],
-                  ),
-                );
+                    ),
+                  );
+                }
 
-                return scroll
-                    ? SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: row,
-                      )
-                    : row;
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    for (var s = 0; s < items.length; s += fit) ...[
+                      if (s > 0) const SizedBox(height: gap),
+                      rowOf(s),
+                    ],
+                  ],
+                );
               },
             ),
           ],
+        ),
+      ),
+    );
+  }
+
+  Widget _favCard(List<Website> items, int i, double cardW) {
+    final w = items[i];
+    return SizedBox(
+      width: cardW,
+      // Kéo thả để đổi thứ tự (lưu itpro.favOrder).
+      child: _FavSlot(
+        id: w.id,
+        width: cardW,
+        onDrop: (dragId) => _moveFav(items, dragId, w.id),
+        card: RepaintBoundary(
+          child: WebsiteCard(
+            key: ValueKey('freq-${w.id}'),
+            website: w,
+            status: store.of(w.url.trim()),
+            meta: shots.of(w.url.trim()),
+            showPreview: _showPreview,
+            onOpen: () => _open(w),
+            onOpenLive: () => _openLive(w),
+            starred: _starred.contains(w.id),
+            onToggleStar: () => _toggleStar(w),
+            onEdit: auth.isAdmin ? () => _editSite(w) : null,
+          ),
         ),
       ),
     );
