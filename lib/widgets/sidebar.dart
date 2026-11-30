@@ -12,6 +12,22 @@ Color _deptDot(BuildContext context, String name) =>
 
 String _deptLabel(String name) => name == kAllDept ? 'All sites' : name;
 
+/// Icon đại diện từng phòng ban (sidebar mở rộng). Phòng ban lạ → folder.
+IconData _deptIcon(String name) {
+  if (name == kAllDept) return LucideIcons.layoutGrid;
+  return switch (name.trim().toUpperCase()) {
+    'KVH' => LucideIcons.building2,
+    'PRO' || 'PRODUCTION' || 'PRODUCT' => LucideIcons.factory,
+    'HR' => LucideIcons.users,
+    'IT' => LucideIcons.monitor,
+    'MA' => LucideIcons.wrench,
+    'PC' => LucideIcons.calendarClock,
+    'TE' => LucideIcons.settings,
+    'WH' || 'WAREHOUSE' => LucideIcons.warehouse,
+    _ => LucideIcons.folder,
+  };
+}
+
 /// [compact] = màn hẹp: logo + chip phòng ban, xếp trên nội dung.
 class Sidebar extends StatelessWidget {
   /// Có cả "ALL" ở đầu.
@@ -453,13 +469,14 @@ class _RailItem extends StatelessWidget {
   }
 }
 
-/// Chữ viết tắt phòng ban (hoặc icon lưới cho "All") trong ô rail.
-/// Đang chọn (nền vàng) → chữ tối để đủ tương phản ở cả Light/Dark.
+/// Chữ viết tắt phòng ban (hoặc icon lưới cho "All") trong ô rail thu gọn —
+/// rail không có tên bên cạnh nên hiện chữ (KVH, PRO…) dễ nhận hơn icon.
+/// Đang chọn (nền màu nhấn) → chữ onBrand để đủ tương phản.
 class _RailLabel extends StatelessWidget {
   final String name;
   final bool active;
-  final double size;
-  const _RailLabel({required this.name, required this.active, this.size = 12.5});
+  static const size = 12.5;
+  const _RailLabel({required this.name, required this.active});
 
   @override
   Widget build(BuildContext context) {
@@ -765,7 +782,8 @@ class _NavItem extends StatelessWidget {
           child: Row(
             children: [
               const SizedBox(width: 6),
-              // Ô viết tắt 32px bo 10 — cùng kiểu ô rail, nhỏ hơn.
+              // Ô icon 32px bo 10. (Rail thu gọn thì hiện chữ viết tắt —
+              // ở đó không có tên bên cạnh.)
               Container(
                 width: 32,
                 height: 32,
@@ -774,7 +792,11 @@ class _NavItem extends StatelessWidget {
                   color: active ? onActive : c.surface2,
                   borderRadius: BorderRadius.circular(10),
                 ),
-                child: _RailLabel(name: d.name, active: active, size: 11.5),
+                child: Icon(
+                  _deptIcon(d.name),
+                  size: 16,
+                  color: active ? ink : c.textSoft,
+                ),
               ),
               const SizedBox(width: 11),
               Expanded(
