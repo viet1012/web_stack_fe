@@ -32,6 +32,10 @@ class Website {
   /// ảnh chụp tự động (/api/screenshot) như bình thường.
   final String? previewImage;
 
+  /// Icon người dùng tự tải lên (URL hoặc data URL). null → favicon tự dò
+  /// (/api/websites/{id}/favicon), không có thì glyph.
+  final String? customIcon;
+
   Website({
     required this.id,
     required this.name,
@@ -46,6 +50,7 @@ class Website {
     this.owner,
     this.ownerName,
     this.previewImage,
+    this.customIcon,
   });
 
   factory Website.fromJson(Map<String, dynamic> json) {
@@ -63,6 +68,7 @@ class Website {
       owner: json['owner'] as String?,
       ownerName: json['ownerName'] as String?,
       previewImage: resolveApiUrl(json['previewUrl'] as String?),
+      customIcon: resolveApiUrl(json['customIconUrl'] as String?),
     );
   }
 }

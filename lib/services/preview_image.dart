@@ -14,6 +14,21 @@ const _maxSide = 1280;
 /// data URL (~100–250 KB) được gửi kèm body /api/submissions; BE kiểm tra
 /// magic bytes, encode lại JPEG rồi lưu file, trả về `previewUrl`.
 Future<({String? dataUrl, String? error})?> pickPreviewImage() async {
+  final file = await _pickFile();
+  if (file == null) return null;
+  return _shrink(file);
+}
+
+/// Icon website: cạnh dài tối đa 256px, PNG (giữ nền trong suốt).
+/// BE (/api/submissions, field `customIcon`) encode lại PNG rồi trả
+/// `customIconUrl`.
+Future<({String? dataUrl, String? error})?> pickIconImage() async {
+  final file = await _pickFile();
+  if (file == null) return null;
+  return _shrink(file, maxSide: 256, png: true);
+}
+
+Future<html.File?> _pickFile() {
   final input = html.FileUploadInputElement()
     ..accept = 'image/png,image/jpeg,image/webp';
   final picked = Completer<html.File?>();
@@ -22,10 +37,7 @@ Future<({String? dataUrl, String? error})?> pickPreviewImage() async {
     picked.complete(files != null && files.isNotEmpty ? files.first : null);
   });
   input.click();
-
-  final file = await picked.future;
-  if (file == null) return null;
-  return _shrink(file);
+  return picked.future;
 }
 
 /// Nghe Ctrl+V toàn trang: clipboard có ảnh (vd. vừa chụp bằng Snipping
@@ -62,8 +74,12 @@ html.File? _imageFromClipboard(html.DataTransfer? data) {
   return null;
 }
 
-/// Thu nhỏ cạnh dài còn [_maxSide] + nén JPEG.
-Future<({String? dataUrl, String? error})> _shrink(html.File file) async {
+/// Thu nhỏ cạnh dài còn [maxSide] + nén JPEG (hoặc PNG khi [png]).
+Future<({String? dataUrl, String? error})> _shrink(
+  html.File file, {
+  int maxSide = _maxSide,
+  bool png = false,
+}) async {
   if (!file.type.startsWith('image/')) {
     return (dataUrl: null, error: 'Chỉ nhận ảnh PNG, JPG hoặc WebP');
   }
@@ -81,12 +97,20 @@ Future<({String? dataUrl, String? error})> _shrink(html.File file) async {
     final h = img.naturalHeight;
     if (w == 0 || h == 0) throw StateError('empty image');
 
-    final scale = (w > h ? w : h) > _maxSide ? _maxSide / (w > h ? w : h) : 1.0;
-    final cw = (w * scale).round();
-    final ch = (h * scale).round();
+    final long = w > h ? w : h;
+    final scale = long > maxSide ? maxSide / long : 1.0;
+    final cw = (w * scale).round().clamp(1, maxSide);
+    final ch = (h * scale).round().clamp(1, maxSide);
     final canvas = html.CanvasElement(width: cw, height: ch);
-    canvas.context2D.drawImageScaled(img, 0, 0, cw, ch);
-    return (dataUrl: canvas.toDataUrl('image/jpeg', .85), error: null);
+    canvas.context2D
+      ..imageSmoothingQuality = 'high'
+      ..drawImageScaled(img, 0, 0, cw, ch);
+    return (
+      dataUrl: png
+          ? canvas.toDataUrl('image/png')
+          : canvas.toDataUrl('image/jpeg', .85),
+      error: null,
+    );
   } catch (_) {
     return (dataUrl: null, error: 'Không đọc được ảnh này, thử ảnh khác');
   }

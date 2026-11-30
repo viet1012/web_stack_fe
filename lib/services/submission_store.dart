@@ -95,10 +95,19 @@ class SubmissionStore extends ChangeNotifier {
     required SiteVisibility visibility,
     String note = '',
     String? previewImage,
+    String? customIcon,
   }) async {
     final res = await _dio.post(
       _base,
-      data: _body(name, url, department, visibility, note, previewImage),
+      data: _body(
+        name,
+        url,
+        department,
+        visibility,
+        note,
+        previewImage,
+        customIcon,
+      ),
     );
     return _done(Submission.fromJson(Map<String, dynamic>.from(res.data)));
   }
@@ -112,10 +121,19 @@ class SubmissionStore extends ChangeNotifier {
     required SiteVisibility visibility,
     String note = '',
     String? previewImage,
+    String? customIcon,
   }) async {
     final res = await _dio.put(
       '$_base/$id',
-      data: _body(name, url, department, visibility, note, previewImage),
+      data: _body(
+        name,
+        url,
+        department,
+        visibility,
+        note,
+        previewImage,
+        customIcon,
+      ),
     );
     return _done(Submission.fromJson(Map<String, dynamic>.from(res.data)));
   }
@@ -163,17 +181,21 @@ class SubmissionStore extends ChangeNotifier {
     SiteVisibility visibility,
     String note,
     String? image,
+    String? icon,
   ) {
-    final isNew = image != null && image.startsWith('data:');
+    bool isNew(String? s) => s != null && s.startsWith('data:');
     return {
       'name': name,
       'url': url,
       'department': department,
       'visibility': visibility.name,
       'note': note,
-      // Ảnh mới: gửi data URL. Giữ ảnh cũ: gửi lại đường dẫn tương đối.
-      'previewImage': isNew ? image : null,
-      'previewUrl': isNew ? null : _relative(image),
+      // Ảnh / icon mới: gửi data URL. Giữ cái cũ: gửi lại đường dẫn tương đối.
+      // Cả 2 null → bỏ.
+      'previewImage': isNew(image) ? image : null,
+      'previewUrl': isNew(image) ? null : _relative(image),
+      'customIcon': isNew(icon) ? icon : null,
+      'customIconUrl': isNew(icon) ? null : _relative(icon),
     };
   }
 

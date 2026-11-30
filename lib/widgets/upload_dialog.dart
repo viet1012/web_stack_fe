@@ -132,6 +132,24 @@ class _UploadDialogState extends State<UploadDialog> {
     });
   }
 
+  /// Icon tự tải lên (data URL / URL đã lưu). null → favicon tự dò.
+  late String? _icon = widget.edit?.customIcon;
+  String? _iconError;
+  bool _pickingIcon = false;
+
+  Future<void> _pickIcon() async {
+    if (_pickingIcon) return;
+    setState(() => _pickingIcon = true);
+    final r = await pickIconImage();
+    if (!mounted) return;
+    setState(() {
+      _pickingIcon = false;
+      if (r == null) return; // huỷ chọn
+      _iconError = r.error;
+      if (r.dataUrl != null) _icon = r.dataUrl;
+    });
+  }
+
   bool get _isEdit => widget.edit != null;
   bool get _public => _vis == SiteVisibility.public;
 
@@ -270,6 +288,7 @@ class _UploadDialogState extends State<UploadDialog> {
               visibility: _vis,
               note: note,
               previewImage: _image,
+              customIcon: _icon,
             )
           : await submissions.submit(
               name: _name.text.trim(),
@@ -278,6 +297,7 @@ class _UploadDialogState extends State<UploadDialog> {
               visibility: _vis,
               note: note,
               previewImage: _image,
+              customIcon: _icon,
             );
       if (!mounted) return;
       setState(() {
@@ -514,7 +534,22 @@ class _UploadDialogState extends State<UploadDialog> {
             ),
           const SizedBox(height: 18),
 
-          // 4. Ảnh xem trước (tuỳ chọn) — bỏ trống → tự chụp màn hình.
+          // 4. Icon (tuỳ chọn) — bỏ trống → tự lấy favicon của website.
+          const FieldLabel('Icon', optional: true),
+          _PreviewPicker(
+            icon: true,
+            image: _icon,
+            error: _iconError,
+            busy: _pickingIcon,
+            onPick: _pickIcon,
+            onRemove: () => setState(() {
+              _icon = null;
+              _iconError = null;
+            }),
+          ),
+          const SizedBox(height: 18),
+
+          // 5. Ảnh xem trước (tuỳ chọn) — bỏ trống → tự chụp màn hình.
           const FieldLabel('Ảnh xem trước', optional: true),
           _PreviewPicker(
             image: _image,
@@ -528,7 +563,7 @@ class _UploadDialogState extends State<UploadDialog> {
           ),
           const SizedBox(height: 22),
 
-          // 5. Ai xem được?
+          // 6. Ai xem được?
           const FieldLabel('Ai có thể xem?'),
           narrow
               ? Column(
@@ -545,7 +580,7 @@ class _UploadDialogState extends State<UploadDialog> {
                   ),
                 ),
 
-          // 6. Ghi chú cho admin — chỉ khi Public (Private không cần duyệt).
+          // 7. Ghi chú cho admin — chỉ khi Public (Private không cần duyệt).
           AnimatedSize(
             duration: Motion.of(context),
             curve: Motion.curve,
@@ -765,12 +800,15 @@ class _Radio extends StatelessWidget {
 /// Khung nằm ngang gọn: ô ảnh 16:9 bên trái + mô tả/nút bên phải.
 /// Chưa có ảnh → viền nét đứt, bấm cả khung để chọn; ghi rõ "tự chụp màn
 /// hình" để người dùng biết bỏ trống vẫn ổn.
+/// [icon] = chọn icon website: ảnh nằm giữa ô (contain) như tile trên card,
+/// bỏ trống → tự lấy favicon.
 class _PreviewPicker extends StatelessWidget {
   final String? image;
   final String? error;
   final bool busy;
   final VoidCallback onPick;
   final VoidCallback onRemove;
+  final bool icon;
 
   const _PreviewPicker({
     required this.image,
@@ -778,6 +816,7 @@ class _PreviewPicker extends StatelessWidget {
     required this.busy,
     required this.onPick,
     required this.onRemove,
+    this.icon = false,
   });
 
   @override
@@ -794,7 +833,28 @@ class _PreviewPicker extends StatelessWidget {
         width: thumbW,
         child: AspectRatio(
           aspectRatio: 16 / 9,
-          child: has
+          child: has && icon
+              ? ColoredBox(
+                  color: c.surface2,
+                  child: Center(
+                    child: Container(
+                      width: 46,
+                      height: 46,
+                      padding: const EdgeInsets.all(7),
+                      decoration: BoxDecoration(
+                        color: c.surface,
+                        borderRadius: BorderRadius.circular(46 / 4),
+                      ),
+                      child: Image(
+                        image: previewImageProvider(image!),
+                        fit: BoxFit.contain,
+                        filterQuality: FilterQuality.medium,
+                        gaplessPlayback: true,
+                      ),
+                    ),
+                  ),
+                )
+              : has
               ? Image(
                   image: previewImageProvider(image!),
                   fit: BoxFit.cover,
@@ -813,7 +873,13 @@ class _PreviewPicker extends StatelessWidget {
                               color: c.muted,
                             ),
                           )
-                        : Icon(LucideIcons.imagePlus, size: 22, color: c.muted),
+                        : Icon(
+                            icon
+                                ? LucideIcons.squareDashedMousePointer
+                                : LucideIcons.imagePlus,
+                            size: 22,
+                            color: c.muted,
+                          ),
                   ),
                 ),
         ),
@@ -825,7 +891,9 @@ class _PreviewPicker extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         Text(
-          has ? 'Đã chọn ảnh' : 'Tự động chụp màn hình',
+          icon
+              ? (has ? 'Đã chọn icon' : 'Tự động lấy favicon')
+              : (has ? 'Đã chọn ảnh' : 'Tự động chụp màn hình'),
           style: TextStyle(
             color: c.text,
             fontSize: 13.5,
@@ -834,9 +902,13 @@ class _PreviewPicker extends StatelessWidget {
         ),
         const SizedBox(height: 2),
         Text(
-          has
-              ? 'Hiện trên thẻ website thay cho ảnh chụp tự động.'
-              : 'Hoặc tải ảnh lên / dán (Ctrl+V) · PNG, JPG, WebP',
+          icon
+              ? (has
+                    ? 'Hiện trên thẻ website thay cho favicon tự động.'
+                    : 'Hoặc tải icon lên · PNG, JPG, WebP · nên dùng ảnh vuông')
+              : (has
+                    ? 'Hiện trên thẻ website thay cho ảnh chụp tự động.'
+                    : 'Hoặc tải ảnh lên / dán (Ctrl+V) · PNG, JPG, WebP'),
           style: TextStyle(color: c.muted, fontSize: 12.5, height: 1.4),
         ),
         const SizedBox(height: 8),
@@ -845,7 +917,9 @@ class _PreviewPicker extends StatelessWidget {
           runSpacing: 6,
           children: [
             DashButton.secondary(
-              label: has ? 'Đổi ảnh' : 'Chọn ảnh',
+              label: icon
+                  ? (has ? 'Đổi icon' : 'Chọn icon')
+                  : (has ? 'Đổi ảnh' : 'Chọn ảnh'),
               icon: LucideIcons.upload,
               height: 32,
               loading: busy && has,
@@ -853,7 +927,7 @@ class _PreviewPicker extends StatelessWidget {
             ),
             if (has)
               DashButton.ghost(
-                label: 'Bỏ ảnh',
+                label: icon ? 'Bỏ icon' : 'Bỏ ảnh',
                 icon: LucideIcons.trash2,
                 height: 32,
                 onPressed: onRemove,

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../models/website.dart';
+import '../services/preview_image.dart' show previewImageProvider;
 import '../services/website_service.dart';
 import '../theme/dash_theme.dart';
 
@@ -67,6 +68,31 @@ class _SiteIconState extends State<SiteIcon> {
     // Favicon ~60% tile, glyph ~56%. Nền trung tính (không màu phòng ban).
     final img = size * .6;
     final glyph = Icon(siteIcon(w), size: size * .56, color: c.textSoft);
+
+    // Icon người dùng tự tải lên → ưu tiên hơn favicon tự dò.
+    final custom = w.customIcon;
+    if (custom != null && custom.isNotEmpty) {
+      return Container(
+        width: size,
+        height: size,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: c.surface2,
+          borderRadius: BorderRadius.circular(size / 4),
+        ),
+        child: Image(
+          image: previewImageProvider(custom),
+          width: img,
+          height: img,
+          fit: BoxFit.contain,
+          filterQuality: FilterQuality.medium,
+          gaplessPlayback: true,
+          frameBuilder: (_, child, frame, sync) =>
+              frame != null || sync ? child : glyph,
+          errorBuilder: (_, _, _) => glyph,
+        ),
+      );
+    }
 
     return Container(
       width: size,

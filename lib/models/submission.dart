@@ -38,6 +38,10 @@ class Submission {
   /// (vừa chọn, chưa gửi). null → hệ thống tự chụp màn hình như site thường.
   final String? previewImage;
 
+  /// Icon tự tải lên: URL tuyệt đối (đã lưu) hoặc data URL (vừa chọn).
+  /// null → favicon tự dò như site thường.
+  final String? customIcon;
+
   const Submission({
     required this.id,
     required this.name,
@@ -55,6 +59,7 @@ class Submission {
     this.reviewedByName,
     this.rejectReason,
     this.previewImage,
+    this.customIcon,
   });
 
   bool get isPrivate => visibility == SiteVisibility.private;
@@ -97,6 +102,7 @@ class Submission {
       reviewedByName: j['reviewedByName'] as String?,
       rejectReason: j['rejectReason'] as String?,
       previewImage: resolveApiUrl(j['previewUrl'] as String?),
+      customIcon: resolveApiUrl(j['customIconUrl'] as String?),
     );
   }
 
@@ -114,6 +120,7 @@ class Submission {
     ownerName: w.ownerName,
     createdAt: DateTime.now(),
     previewImage: w.previewImage,
+    customIcon: w.customIcon,
   );
 
   /// Dùng để hiện lên lưới card như site thường.
@@ -128,5 +135,6 @@ class Submission {
     owner: owner,
     ownerName: ownerName,
     previewImage: previewImage,
+    customIcon: customIcon,
   );
 }
