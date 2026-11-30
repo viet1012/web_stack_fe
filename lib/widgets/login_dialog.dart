@@ -87,7 +87,7 @@ class _LoginDialogState extends State<LoginDialog> {
               controller: _user,
               autofocus: true,
               icon: LucideIcons.idCard,
-              hint: 'vd. 12345',
+              hint: 'vd. 22847',
               textInputAction: TextInputAction.next,
               autofillHints: const [AutofillHints.username],
               onChanged: (_) => setState(() => _error = null),
