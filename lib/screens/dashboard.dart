@@ -1212,12 +1212,12 @@ class _DashboardState extends State<Dashboard>
     final w = items[i];
     return SizedBox(
       width: cardW,
-      // Kéo thả để đổi thứ tự (lưu itpro.favOrder).
+      // Giữ icon ⠿ ở cạnh trái rồi kéo thả để đổi thứ tự (lưu itpro.favOrder).
       child: _FavSlot(
         id: w.id,
         width: cardW,
         onDrop: (dragId) => _moveFav(items, dragId, w.id),
-        card: RepaintBoundary(
+        cardBuilder: (handle) => RepaintBoundary(
           child: WebsiteCard(
             key: ValueKey('freq-${w.id}'),
             website: w,
@@ -1229,6 +1229,7 @@ class _DashboardState extends State<Dashboard>
             starred: _starred.contains(w.id),
             onToggleStar: () => _toggleStar(w),
             onEdit: auth.isAdmin ? () => _editSite(w) : null,
+            moveHandle: handle,
           ),
         ),
       ),
@@ -2067,56 +2068,76 @@ class _GroupHeader extends StatelessWidget {
 // FAV SLOT — kéo thả đổi thứ tự Frequently visited
 // ============================================================
 
-/// 1 ô trong Frequently visited: vừa kéo được (Draggable) vừa nhận thả
-/// (DragTarget).
-/// - Đang kéo: card bay theo chuột (bóng đổ), ô gốc mờ đi.
+/// 1 ô trong Frequently visited: nhận thả (DragTarget); chỉ tay nắm ⠿ (cạnh trái)
+/// card mới kéo được (Draggable).
+/// - Giữ ⠿ rồi kéo: card bay theo chuột (bóng đổ), ô gốc mờ đi.
 /// - Rê qua ô khác: ô đó hiện viền đậm → biết sẽ thả vào đâu.
-/// - Bấm nhẹ (không kéo) vẫn dùng được nút / ảnh bình thường.
-class _FavSlot extends StatelessWidget {
+/// - Phần còn lại của card bấm bình thường (mở site, nút sao/sửa/copy).
+class _FavSlot extends StatefulWidget {
   final int id;
   final double width;
-  final Widget card;
+
+  /// Dựng card với tay nắm [handle] (null = card tĩnh, dùng làm bóng kéo).
+  final Widget Function(Widget? handle) cardBuilder;
   final ValueChanged<int> onDrop;
 
   const _FavSlot({
     required this.id,
     required this.width,
-    required this.card,
+    required this.cardBuilder,
     required this.onDrop,
   });
 
   @override
+  State<_FavSlot> createState() => _FavSlotState();
+}
+
+class _FavSlotState extends State<_FavSlot> {
+  bool _dragging = false;
+
+  void _setDragging(bool v) {
+    if (mounted && _dragging != v) setState(() => _dragging = v);
+  }
+
+  @override
   Widget build(BuildContext context) {
     final c = context.dash;
+    final id = widget.id;
+
+    final handle = Draggable<int>(
+      data: id,
+      maxSimultaneousDrags: 1,
+      // Card bay theo chuột: cùng cỡ, có bóng, hơi trong suốt.
+      feedback: Material(
+        color: Colors.transparent,
+        elevation: 12,
+        shadowColor: Colors.black54,
+        borderRadius: BorderRadius.circular(12),
+        child: Opacity(
+          opacity: .94,
+          child: SizedBox(
+            width: widget.width,
+            child: IntrinsicHeight(
+              child: widget.cardBuilder(const MoveHandleIcon()),
+            ),
+          ),
+        ),
+      ),
+      onDragStarted: () => _setDragging(true),
+      onDragEnd: (_) => _setDragging(false),
+      child: const MoveHandleIcon(),
+    );
+    final card = widget.cardBuilder(handle);
 
     return DragTarget<int>(
       onWillAcceptWithDetails: (d) => d.data != id,
-      onAcceptWithDetails: (d) => onDrop(d.data),
+      onAcceptWithDetails: (d) => widget.onDrop(d.data),
       builder: (context, candidates, _) {
         final over = candidates.isNotEmpty;
         return Stack(
           fit: StackFit.expand,
           children: [
-            Draggable<int>(
-              data: id,
-              maxSimultaneousDrags: 1,
-              // Card bay theo chuột: cùng cỡ, có bóng, hơi trong suốt.
-              feedback: Material(
-                color: Colors.transparent,
-                elevation: 12,
-                shadowColor: Colors.black54,
-                borderRadius: BorderRadius.circular(12),
-                child: Opacity(
-                  opacity: .94,
-                  child: SizedBox(
-                    width: width,
-                    child: IntrinsicHeight(child: card),
-                  ),
-                ),
-              ),
-              childWhenDragging: Opacity(opacity: .3, child: card),
-              child: MouseRegion(cursor: SystemMouseCursors.grab, child: card),
-            ),
+            Opacity(opacity: _dragging ? .3 : 1, child: card),
             // Viền chỉ chỗ thả.
             if (over)
               IgnorePointer(
