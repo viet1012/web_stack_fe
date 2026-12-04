@@ -16,6 +16,7 @@ import '../services/submission_store.dart';
 import '../services/visit_store.dart';
 import '../services/website_service.dart';
 import '../theme/dash_theme.dart';
+import '../theme/responsive.dart';
 import '../widgets/site_icons.dart' show SiteIcon;
 import '../widgets/account_button.dart';
 import '../widgets/dash_ui.dart';
@@ -118,6 +119,7 @@ class _DashboardState extends State<Dashboard>
       debugPrint('[RELOAD SITES ERROR] $e');
     }
   }
+
   final StatusStore store = StatusStore();
   final ScreenshotStore shots = ScreenshotStore();
   final VisitStore visits = VisitStore()..load();
@@ -960,8 +962,8 @@ class _DashboardState extends State<Dashboard>
   Widget build(BuildContext context) {
     final c = context.dash;
     final width = MediaQuery.sizeOf(context).width;
-    final narrow = width < 900;
-    final pad = width < 600 ? 16.0 : 24.0;
+    final narrow = width < Bp.tablet;
+    final pad = width < Bp.tiny ? 12.0 : (width < Bp.phone ? 16.0 : 24.0);
     // Đủ chỗ (sidebar + tiêu đề + search 240 + filter + refresh) → 1 hàng.
     final sideW = narrow
         ? 0.0
@@ -1000,7 +1002,7 @@ class _DashboardState extends State<Dashboard>
         collapsed: _sidebarCollapsed,
         onToggleCollapsed: _toggleSidebar,
         onSelect: _selectDept,
-        actions: compact ? actions(compact: width < 600) : null,
+        actions: compact ? actions(compact: width < Bp.phone) : null,
       ),
     );
 
@@ -1241,6 +1243,18 @@ class _DashboardState extends State<Dashboard>
   // ------------------------------------------------------------
 
   Widget _toolbar(double pad, bool narrow) {
+    // Điện thoại: search 1 hàng, bộ lọc 1 hàng trải hết chiều ngang
+    // (3 nút chia đều → dễ bấm bằng ngón tay, không lệch trái).
+    if (Bp.isPhone(context)) {
+      final items = _toolbarItems(searchWidth: double.infinity, expand: true);
+      return Padding(
+        padding: EdgeInsets.fromLTRB(pad, 14, pad, 0),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [items[0], const SizedBox(height: 8), items[1]],
+        ),
+      );
+    }
     return Padding(
       padding: EdgeInsets.fromLTRB(pad, 14, pad, 0),
       child: Wrap(
@@ -1253,7 +1267,10 @@ class _DashboardState extends State<Dashboard>
   }
 
   /// Search + segmented; dùng chung cho toolbar riêng và header (màn rộng).
-  List<Widget> _toolbarItems({required double searchWidth}) {
+  List<Widget> _toolbarItems({
+    required double searchWidth,
+    bool expand = false,
+  }) {
     var nAll = 0, nOn = 0, nOff = 0;
     for (final w in all) {
       if (!_inDept(w) || !_matchQuery(w)) continue;
@@ -1276,6 +1293,7 @@ class _DashboardState extends State<Dashboard>
       _Segmented(
         key: _tk.filter,
         value: statusFilter,
+        expand: expand,
         onChanged: (v) => setState(() => statusFilter = v),
         items: [
           (StatusFilter.all, 'All', nAll),
@@ -1650,7 +1668,6 @@ class _Header extends StatelessWidget {
   /// ở thanh trên cùng).
   final Widget? actions;
 
-
   const _Header({
     required this.tourKeys,
     required this.onHelp,
@@ -1702,7 +1719,7 @@ class _Header extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: displayText(
-                  size: 21,
+                  size: Bp.isTiny(context) ? 18 : 21,
                   weight: FontWeight.w700,
                   color: c.text,
                   letterSpacing: -.3,
@@ -1770,7 +1787,9 @@ class _Header extends StatelessWidget {
                   : 'Hiện preview tất cả site',
               active: showPreview,
               onTap: onTogglePreview,
-              child: Icon(showPreview ? LucideIcons.image : LucideIcons.imageOff),
+              child: Icon(
+                showPreview ? LucideIcons.image : LucideIcons.imageOff,
+              ),
             ),
             _ThemeToggle(key: tourKeys.theme),
             ValueListenableBuilder<bool>(
@@ -2026,9 +2045,18 @@ class _GroupHeader extends StatelessWidget {
     final t = context.tone;
     return Row(
       children: [
-        Text(
-          name,
-          style: displayText(size: 15, weight: FontWeight.w700, color: c.text),
+        // Tên phòng ban dài + khung hẹp (điện thoại) → cắt "…" thay vì tràn.
+        Flexible(
+          child: Text(
+            name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: displayText(
+              size: 15,
+              weight: FontWeight.w700,
+              color: c.text,
+            ),
+          ),
         ),
         const SizedBox(width: 10),
         Tooltip(
@@ -2058,7 +2086,6 @@ class _GroupHeader extends StatelessWidget {
             ],
           ),
         ),
-        const Spacer(),
       ],
     );
   }
@@ -2247,11 +2274,15 @@ class _Segmented extends StatelessWidget {
   final ValueChanged<StatusFilter> onChanged;
   final List<(StatusFilter, String, int)> items;
 
+  /// true = trải hết chiều ngang, các nút chia đều (điện thoại).
+  final bool expand;
+
   const _Segmented({
     super.key,
     required this.value,
     required this.onChanged,
     required this.items,
+    this.expand = false,
   });
 
   @override
@@ -2267,54 +2298,59 @@ class _Segmented extends StatelessWidget {
         border: Border.all(color: c.border),
       ),
       child: Row(
-        mainAxisSize: MainAxisSize.min,
+        mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
         children: [
           for (final (key, label, count) in items)
-            Semantics(
-              selected: key == value,
-              button: true,
-              child: Material(
-                color: Colors.transparent,
-                child: InkWell(
-                  onTap: () => onChanged(key),
-                  borderRadius: BorderRadius.circular(7),
-                  child: AnimatedContainer(
-                    duration: d,
-                    curve: Motion.curve,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 11,
-                      vertical: 6,
-                    ),
-                    decoration: BoxDecoration(
-                      color: key == value ? c.ink : Colors.transparent,
-                      borderRadius: BorderRadius.circular(7),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          label,
-                          style: TextStyle(
-                            color: key == value ? c.onInk : c.text,
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w600,
+            _wrap(
+              Semantics(
+                selected: key == value,
+                button: true,
+                child: Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    onTap: () => onChanged(key),
+                    borderRadius: BorderRadius.circular(7),
+                    child: AnimatedContainer(
+                      duration: d,
+                      curve: Motion.curve,
+                      padding: EdgeInsets.symmetric(
+                        horizontal: 11,
+                        vertical: expand ? 8 : 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: key == value ? c.ink : Colors.transparent,
+                        borderRadius: BorderRadius.circular(7),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Text(
+                            label,
+                            style: TextStyle(
+                              color: key == value ? c.onInk : c.text,
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
-                        ),
-                        const SizedBox(width: 6),
-                        Text(
-                          '$count',
-                          style: TextStyle(
-                            color: key == value
-                                ? c.onInk.withValues(alpha: .7)
-                                : (key == StatusFilter.offline && count > 0
-                                      ? context.tone.offFg
-                                      : c.muted),
-                            fontSize: 12,
-                            fontWeight: FontWeight.w500,
-                            fontFeatures: const [FontFeature.tabularFigures()],
+                          const SizedBox(width: 6),
+                          Text(
+                            '$count',
+                            style: TextStyle(
+                              color: key == value
+                                  ? c.onInk.withValues(alpha: .7)
+                                  : (key == StatusFilter.offline && count > 0
+                                        ? context.tone.offFg
+                                        : c.muted),
+                              fontSize: 12,
+                              fontWeight: FontWeight.w500,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -2324,6 +2360,8 @@ class _Segmented extends StatelessWidget {
       ),
     );
   }
+
+  Widget _wrap(Widget child) => expand ? Expanded(child: child) : child;
 }
 
 // ============================================================

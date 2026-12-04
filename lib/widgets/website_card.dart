@@ -10,6 +10,7 @@ import '../services/auth_store.dart';
 import '../services/screenshot_store.dart';
 import '../services/status_store.dart';
 import '../theme/dash_theme.dart';
+import '../theme/responsive.dart';
 import 'dash_ui.dart';
 import 'site_icons.dart';
 import 'site_thumbnail.dart';
@@ -161,7 +162,8 @@ class _WebsiteCardState extends State<WebsiteCard> {
     // (có preview) hoặc góc phải card (tắt preview). Hàng tên có trọn chiều
     // ngang → tên không bị bẻ giữa chữ, các card thẳng hàng.
     // Màn hẹp (cảm ứng, không hover) → nút nằm cố định ở hàng tên.
-    final floating = MediaQuery.sizeOf(context).width >= 600;
+    // Máy tính bảng cảm ứng (màn rộng nhưng không hover) → cũng dùng nút cố định.
+    final floating = kCanHover && MediaQuery.sizeOf(context).width >= Bp.phone;
     // Chừa chỗ cho tay nắm ⠿ ở cạnh trái.
     final handleGap = widget.moveHandle != null ? MoveHandleIcon.width : 0.0;
     // Lề trái card: tay nắm nằm ở cạnh trái → nội dung lùi vào.
@@ -451,11 +453,7 @@ class _MoveHandleIconState extends State<MoveHandleIcon> {
                   color: _hover ? c.surface2 : Colors.transparent,
                   borderRadius: BorderRadius.circular(6),
                 ),
-                child: Icon(
-                  LucideIcons.gripVertical,
-                  size: 20,
-                  color: c.text,
-                ),
+                child: Icon(LucideIcons.gripVertical, size: 20, color: c.text),
               ),
             ),
           ),
