@@ -443,7 +443,7 @@ Dashboard **tự đổi giao diện** theo ngày lễ Việt Nam (+ Noel) — kh
 | Quầng màu + trăng / pháo hoa | **Sau** nội dung, mép trên → chỉ lộ ở khoảng trống, không che card |
 | Dây trang trí | Gọn trong ~16px mép trên vùng nội dung |
 | Hạt rơi | Thưa, rõ ở vùng tiêu đề, **mờ dần và tan hẳn trước lưới card** |
-| Vật đặc trưng | Sidebar mở rộng: thẻ cuối sidebar (ẩn khi màn thấp < 700px). Sidebar thu gọn / màn < 900px: góc phải dưới (không nhận click) |
+| Vật đặc trưng | Sidebar mở rộng: thẻ cuối sidebar (ẩn khi màn thấp < 700px). Sidebar **thu gọn**: ô mini 48px trên dòng health, vật chính ↔ bạn đồng hành (ông già Noel, đèn ông sao) thay nhau hiện mỗi 6s, tooltip = lời chúc (ẩn khi màn < 600px). Màn < 900px: góc phải dưới (không nhận click) |
 
 Chỉ phủ vùng nội dung, không đè sidebar. Hệ điều hành bật **giảm chuyển động** → khung tĩnh.
 

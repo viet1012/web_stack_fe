@@ -1096,10 +1096,9 @@ class _DashboardState extends State<Dashboard>
                 Positioned.fill(
                   child: Padding(
                     padding: EdgeInsets.only(left: sideW),
-                    child: HolidayLayers(
-                      cornerProp: _sidebarCollapsed,
-                      child: scroll,
-                    ),
+                    // Sidebar rộng / thu gọn đều tự có vật trang trí
+                    // (thẻ cảnh / ô mini) → không đặt thêm ở góc nội dung.
+                    child: HolidayLayers(child: scroll),
                   ),
                 ),
                 Positioned(

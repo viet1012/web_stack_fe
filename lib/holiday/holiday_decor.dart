@@ -199,8 +199,8 @@ class HolidayLayers extends StatelessWidget {
   final Widget child;
 
   /// Đặt vật đặc trưng (cây thông + ông già Noel, chậu mai…) ở góc phải
-  /// dưới. Dùng khi sidebar thu gọn / màn hẹp — sidebar rộng đã có
-  /// [HolidaySidebarScene].
+  /// dưới. Chỉ dùng ở màn hẹp (không có sidebar dọc) — sidebar rộng có
+  /// [HolidaySidebarScene], sidebar thu gọn có `HolidayRailProp`.
   final bool cornerProp;
 
   const HolidayLayers({super.key, required this.child, this.cornerProp = false});

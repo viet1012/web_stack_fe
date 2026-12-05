@@ -5,7 +5,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../theme/dash_theme.dart';
 import '../theme/responsive.dart';
 import 'team_art.dart' show DeptHealth;
-import '../holiday/holiday_props.dart' show HolidaySidebarScene;
+import '../holiday/holiday_props.dart' show HolidayRailProp, HolidaySidebarScene;
 
 const kAllDept = 'ALL';
 
@@ -176,6 +176,8 @@ class Sidebar extends StatelessWidget {
             ],
           ),
         ),
+        // Vật trang trí ngày lễ mini (ngày thường → không chiếm chỗ).
+        const HolidayRailProp(),
         Padding(
           padding: const EdgeInsets.only(bottom: 14),
           child: _HealthLine(online: online, total: total, stacked: true),

@@ -175,6 +175,142 @@ class HolidaySidebarScene extends StatelessWidget {
   }
 }
 
+/// Vật trang trí mini cho sidebar **thu gọn** (rail 64px): ô bo tròn nền
+/// ám màu ngày lễ, vật chính và bạn đồng hành (ông già Noel, đèn ông sao)
+/// thay nhau hiện, chuyển mờ nhẹ mỗi 6 s. Tooltip = tên lễ + lời chúc.
+/// Màn thấp (< 600 px), ngày thường hoặc đã tắt hiệu ứng → ẩn.
+class HolidayRailProp extends StatelessWidget {
+  const HolidayRailProp({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: Listenable.merge([
+        HolidayController.holiday,
+        HolidayController.effects,
+      ]),
+      builder: (context, _) {
+        final h = HolidayController.holiday.value;
+        if (h == null ||
+            !HolidayController.effects.value ||
+            MediaQuery.sizeOf(context).height < 600) {
+          return const SizedBox.shrink();
+        }
+        final dark = context.isDark;
+        final accent = dark ? Color.lerp(h.primary, Colors.white, .28)! : h.primary;
+        return Tooltip(
+          message: '${h.chipLabel()}\n${h.greeting}',
+          preferBelow: false,
+          child: Container(
+            width: 48,
+            height: 52,
+            margin: const EdgeInsets.only(bottom: 10),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(12),
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  h.primary.withValues(alpha: dark ? .12 : .06),
+                  h.secondary.withValues(alpha: dark ? .12 : .12),
+                ],
+              ),
+              border: Border.all(color: accent.withValues(alpha: dark ? .26 : .18)),
+            ),
+            padding: const EdgeInsets.fromLTRB(3, 4, 3, 2),
+            child: _RailProp(holiday: h),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _RailProp extends StatefulWidget {
+  final VnHoliday holiday;
+  const _RailProp({required this.holiday});
+
+  @override
+  State<_RailProp> createState() => _RailPropState();
+}
+
+class _RailPropState extends State<_RailProp> with SingleTickerProviderStateMixin {
+  late final AnimationController _ctrl = AnimationController(
+    vsync: this,
+    duration: const Duration(seconds: 12),
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _ctrl
+        ..stop()
+        ..value = .2;
+    } else if (!_ctrl.isAnimating) {
+      _ctrl.repeat();
+    }
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final companion = _companionOf(widget.holiday);
+    final main = CustomPaint(
+      size: Size.infinite,
+      painter: HolidayPropPainter(holiday: widget.holiday, progress: _ctrl),
+    );
+    if (companion == null) return IgnorePointer(child: RepaintBoundary(child: main));
+
+    final buddy = LayoutBuilder(
+      builder: (context, cons) {
+        final h = cons.maxHeight;
+        return Center(
+          child: SizedBox(
+            width: h * (companion == _Companion.santa ? 80 : 64) / 120,
+            height: h,
+            child: CustomPaint(
+              painter: companion == _Companion.santa
+                  ? _SantaPainter(_ctrl)
+                  : _StarLanternPainter(_ctrl),
+            ),
+          ),
+        );
+      },
+    );
+
+    // Nửa đầu vòng 12 s: vật chính; nửa sau: bạn đồng hành; chuyển mờ 0,6 s.
+    return IgnorePointer(
+      child: RepaintBoundary(
+        child: AnimatedBuilder(
+          animation: _ctrl,
+          builder: (context, _) {
+            final v = _ctrl.value;
+            final f = _smoothStep(.45, .5, v) - _smoothStep(.95, 1, v);
+            return Stack(
+              fit: StackFit.expand,
+              children: [
+                Opacity(opacity: 1 - f, child: main),
+                Opacity(opacity: f, child: buddy),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+double _smoothStep(double e0, double e1, double x) {
+  final k = ((x - e0) / (e1 - e0)).clamp(0.0, 1.0);
+  return k * k * (3 - 2 * k);
+}
+
 // ============================================================
 // ÔNG GIÀ NOEL (thiết kế 80 x 120, mặt đất y = 118)
 // ============================================================
