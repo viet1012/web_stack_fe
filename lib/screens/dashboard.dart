@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:flutter/services.dart';
 
+import '../holiday/holiday_decor.dart';
 import '../models/submission.dart';
 import '../models/website.dart';
 import '../services/auth_store.dart';
@@ -1086,14 +1087,19 @@ class _DashboardState extends State<Dashboard>
       // Màn rộng: sidebar nằm ĐÈ lên nội dung (Stack). Nội dung chỉ đổi lề
       // trái 1 lần khi bấm đóng/mở → lưới card layout lại đúng 1 lần, còn
       // animation độ rộng chỉ chạy trên sidebar → mượt, không lag.
+      // HolidayLayers: trang trí ngày lễ (tự ẩn ngày thường) chỉ phủ vùng
+      // nội dung, không đè sidebar.
       body: narrow
-          ? scroll
+          ? HolidayLayers(cornerProp: true, child: scroll)
           : Stack(
               children: [
                 Positioned.fill(
                   child: Padding(
                     padding: EdgeInsets.only(left: sideW),
-                    child: scroll,
+                    child: HolidayLayers(
+                      cornerProp: _sidebarCollapsed,
+                      child: scroll,
+                    ),
                   ),
                 ),
                 Positioned(
@@ -1714,16 +1720,25 @@ class _Header extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                'Website Dashboard',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: displayText(
-                  size: Bp.isTiny(context) ? 18 : 21,
-                  weight: FontWeight.w700,
-                  color: c.text,
-                  letterSpacing: -.3,
-                ),
+              Row(
+                children: [
+                  Flexible(
+                    child: Text(
+                      'Website Dashboard',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: displayText(
+                        size: Bp.isTiny(context) ? 18 : 21,
+                        weight: FontWeight.w700,
+                        color: c.text,
+                        letterSpacing: -.3,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  // Chip ngày lễ (ngày thường → không chiếm chỗ).
+                  HolidayBadge(compact: Bp.isTiny(context)),
+                ],
               ),
               const SizedBox(height: 2),
               Row(

@@ -5,6 +5,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../theme/dash_theme.dart';
 import '../theme/responsive.dart';
 import 'team_art.dart' show DeptHealth;
+import '../holiday/holiday_props.dart' show HolidaySidebarScene;
 
 const kAllDept = 'ALL';
 
@@ -254,6 +255,9 @@ class Sidebar extends StatelessWidget {
             ],
           ),
         ),
+        // Khung cảnh ngày lễ (cây thông + ông già Noel, chậu mai…); ngày
+        // thường → không chiếm chỗ.
+        const HolidaySidebarScene(),
         // Tình trạng hệ thống: 1 dòng nhỏ, không chiếm chỗ.
         Container(
           padding: const EdgeInsets.fromLTRB(20, 11, 16, 13),

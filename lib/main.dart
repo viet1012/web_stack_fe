@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import 'holiday/vn_holiday.dart';
 import 'screens/dashboard.dart';
 import 'theme/dash_theme.dart';
 import 'widgets/theme_curtain.dart';
@@ -35,6 +36,7 @@ Future<void> main() async {
   debugPrint('icons ready: ${LucideIcons.x.codePoint}');
 
   await ThemeController.load();
+  await HolidayController.load();
   runApp(const MyApp());
 }
 
