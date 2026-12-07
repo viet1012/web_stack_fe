@@ -150,7 +150,7 @@ enum VnHoliday {
   final HolidayParticles particles;
   final HolidayGarland garland;
 
-  /// Nhãn hiển thị: Tết → "Tết Bính Ngọ", còn lại [label].
+  /// Nhãn hiển thị: Tết → "Tết Đinh Mùi" (Tết 2027), còn lại [label].
   String chipLabel([DateTime? now]) => this == VnHoliday.tet
       ? 'Tết ${LunarDate.canChi(VnHolidayCalendar.tetLunarYear(now ?? DateTime.now()))}'
       : label;
@@ -228,10 +228,13 @@ abstract final class VnHolidayCalendar {
     return null;
   }
 
-  /// Năm âm lịch của Tết đang tới / đang diễn ra (tháng Chạp → năm sau).
+  /// Năm âm lịch của Tết đang diễn ra (đến mùng 10 tháng Giêng) hoặc Tết sắp
+  /// tới (mọi ngày khác → năm sau). Vd. 12/2026 (AL tháng 10–11 Bính Ngọ)
+  /// → 2027 "Đinh Mùi", để xem trước `?holiday=tet` cũng ra đúng năm.
   static int tetLunarYear(DateTime date) {
     final lunar = VnLunarCalendar.fromSolar(date);
-    return lunar.month == 12 ? lunar.year + 1 : lunar.year;
+    final inTet = !lunar.leap && lunar.month == 1 && lunar.day <= 10;
+    return inTet ? lunar.year : lunar.year + 1;
   }
 
   static bool _inSolar(DateTime d, (int, int) from, (int, int) to) {

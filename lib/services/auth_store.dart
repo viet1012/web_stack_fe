@@ -122,7 +122,8 @@ class AuthStore extends ValueNotifier<AppUser?> {
       final exp = DateTime.tryParse('${j['expiresAt'] ?? ''}');
       if (t is! String || t.isEmpty) return;
       // Hết hạn tuyệt đối (7 ngày) → bỏ. ExpiresAt trượt nên chỉ dùng tham khảo.
-      if (exp != null && exp.isBefore(DateTime.now().subtract(const Duration(days: 7)))) {
+      if (exp != null &&
+          exp.isBefore(DateTime.now().subtract(const Duration(days: 7)))) {
         return;
       }
       _token = t;
@@ -193,6 +194,109 @@ class AuthStore extends ValueNotifier<AppUser?> {
       }
       return 'Không kết nối được máy chủ dashboard';
     }
+  }
+
+  /// Đăng ký tài khoản S-Patrol rồi đăng nhập luôn.
+  /// Trả về null nếu thành công, ngược lại là thông báo lỗi.
+  Future<String?> register(String employeeId, String password) async {
+    final id = employeeId.trim().toUpperCase();
+    if (id.isEmpty || password.isEmpty) {
+      return 'Nhập mã nhân viên và mật khẩu';
+    }
+    try {
+      await _dio.post(
+        '/api/auth/register',
+        data: {'employeeId': id, 'password': password},
+        options: Options(receiveTimeout: const Duration(seconds: 20)),
+      );
+    } on DioException catch (e) {
+      return _message(e) ?? _fallback(e, 'Đăng ký thất bại, vui lòng thử lại');
+    }
+    final err = await login(id, password);
+    return err == null ? null : 'Đã đăng ký, nhưng đăng nhập lỗi: $err';
+  }
+
+  /// Kiểm tra MSNV ở form đăng ký. Trả về null nếu không kiểm được
+  /// (mất mạng / BE cũ) → để BE kiểm lại lúc bấm Đăng ký.
+  Future<({bool accountExists, bool employeeExists, String? error})?>
+  checkAccount(String employeeId) async {
+    final id = employeeId.trim().toUpperCase();
+    if (id.isEmpty) return null;
+    try {
+      final res = await _dio.get(
+        '/api/auth/check-account',
+        queryParameters: {'employeeId': id},
+      );
+      final d = Map<String, dynamic>.from(res.data as Map);
+      return (
+        accountExists: d['accountExists'] == true,
+        employeeExists: d['employeeExists'] != false,
+        error: null,
+      );
+    } on DioException catch (e) {
+      // 400 = sai định dạng → hiện lỗi; còn lại bỏ qua.
+      if (e.response?.statusCode == 400) {
+        return (accountExists: false, employeeExists: true, error: _message(e));
+      }
+      return null;
+    }
+  }
+
+  /// Quên mật khẩu → BE đặt mật khẩu tạm, gửi qua tin nhắn Teams tới
+  /// tài khoản [email] (@spclt.com.vn).
+  /// Trả về (lỗi, thông báo thành công) — đúng 1 trong 2 khác null.
+  Future<({String? error, String? message})> forgotPassword(
+    String employeeId,
+    String email,
+  ) async {
+    final id = employeeId.trim().toUpperCase();
+    final mail = email.trim();
+    if (id.isEmpty || mail.isEmpty) {
+      return (error: 'Nhập mã nhân viên và email', message: null);
+    }
+    try {
+      final res = await _dio.post(
+        '/api/auth/forgot-password',
+        data: {'employeeId': id, 'email': mail},
+        options: Options(receiveTimeout: const Duration(seconds: 20)),
+      );
+      final d = res.data;
+      final msg = d is Map && d['message'] is String
+          ? d['message'] as String
+          : 'Mật khẩu tạm sẽ được gửi qua tin nhắn Teams của bạn.';
+      return (error: null, message: msg);
+    } on DioException catch (e) {
+      return (
+        error: _message(e) ?? _fallback(e, 'Không gửi được yêu cầu'),
+        message: null,
+      );
+    }
+  }
+
+  /// Đổi mật khẩu (cần đăng nhập). Trả về null nếu thành công.
+  Future<String?> changePassword(String oldPassword, String newPassword) async {
+    if (!loggedIn) return 'Vui lòng đăng nhập lại';
+    try {
+      await _dio.post(
+        '/api/auth/change-password',
+        data: {'oldPassword': oldPassword, 'newPassword': newPassword},
+        options: Options(receiveTimeout: const Duration(seconds: 20)),
+      );
+      return null;
+    } on DioException catch (e) {
+      return _message(e) ?? _fallback(e, 'Không đổi được mật khẩu');
+    }
+  }
+
+  /// Lỗi không có `message` từ BE: 404 = BE chưa có API (chưa deploy bản mới),
+  /// còn lại kèm mã HTTP để dễ tra log.
+  static String _fallback(DioException e, String msg) {
+    final code = e.response?.statusCode;
+    if (e.response == null) return 'Không kết nối được máy chủ dashboard';
+    if (code == 404 || code == 405) {
+      return 'Máy chủ chưa hỗ trợ chức năng này (HTTP $code) — cần cập nhật BE';
+    }
+    return '$msg (HTTP $code)';
   }
 
   Future<void> logout() async {
