@@ -32,6 +32,16 @@
 
   <title>IT PRO</title>
   <link rel="manifest" href="manifest.json">
+
+  <script>
+    // Tat service worker: go cac SW cu da dang ky tu ban build truoc (build_web.bat
+    // khong con xuat flutter_service_worker.js) de may client luon lay ban moi.
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.getRegistrations().then(function (regs) {
+        for (var r of regs) r.unregister();
+      });
+    }
+  </script>
 </head>
 <body>
   <script src="flutter_bootstrap.js" async></script>
