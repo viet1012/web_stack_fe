@@ -77,6 +77,24 @@ flutter:
 
   assets:
     - assets/logo.png
+    # Font Google (Inter, Space Grotesk, JetBrains Mono) dong goi san: google_fonts doc
+    # tu day thay vi tai tu fonts.gstatic.com (may trong mang noi bo khong ra Internet).
+    - assets/google_fonts/
+
+  # Roboto = font fallback mac dinh cua Flutter Web. Khai bao o day de engine KHONG
+  # tai Roboto tu fonts.gstatic.com (giong Utility).
+  fonts:
+    - family: Roboto
+      fonts:
+        - asset: assets/fonts/Roboto/Roboto-Regular.ttf
+        - asset: assets/fonts/Roboto/Roboto-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/Roboto/Roboto-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/Roboto/Roboto-Bold.ttf
+          weight: 700
+        - asset: assets/fonts/Roboto/Roboto-Black.ttf
+          weight: 900
 
   # To add assets to your application, add an assets section, like this:
   # assets:

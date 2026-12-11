@@ -3,7 +3,9 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../theme/dash_theme.dart';
+import '../theme/responsive.dart';
 import 'team_art.dart' show DeptHealth;
+import '../holiday/holiday_props.dart' show HolidayRailProp, HolidaySidebarScene;
 
 const kAllDept = 'ALL';
 
@@ -174,6 +176,8 @@ class Sidebar extends StatelessWidget {
             ],
           ),
         ),
+        // Vật trang trí ngày lễ mini (ngày thường → không chiếm chỗ).
+        const HolidayRailProp(),
         Padding(
           padding: const EdgeInsets.only(bottom: 14),
           child: _HealthLine(online: online, total: total, stacked: true),
@@ -253,6 +257,9 @@ class Sidebar extends StatelessWidget {
             ],
           ),
         ),
+        // Khung cảnh ngày lễ (cây thông + ông già Noel, chậu mai…); ngày
+        // thường → không chiếm chỗ.
+        const HolidaySidebarScene(),
         // Tình trạng hệ thống: 1 dòng nhỏ, không chiếm chỗ.
         Container(
           padding: const EdgeInsets.fromLTRB(20, 11, 16, 13),
@@ -283,25 +290,30 @@ class Sidebar extends StatelessWidget {
             children: [
               const BrandLogo(),
               const Spacer(),
-              _HealthLine(online: online, total: total),
+              // Điện thoại rất hẹp: bỏ dòng "x/y online" (header bên dưới đã
+              // có) → logo + nút Thêm/Tài khoản không bị tràn.
+              if (!Bp.isTiny(context))
+                _HealthLine(online: online, total: total),
               if (actions != null) ...[const SizedBox(width: 14), actions!],
             ],
           ),
           const SizedBox(height: 8),
           SizedBox(
             height: 32,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              itemCount: departments.length,
-              separatorBuilder: (_, _) => const SizedBox(width: 6),
-              itemBuilder: (context, i) {
-                final d = departments[i];
-                return _DeptPill(
-                  dept: d,
-                  active: d.name == selected,
-                  onTap: () => onSelect(d.name),
-                );
-              },
+            child: DragScroll(
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                itemCount: departments.length,
+                separatorBuilder: (_, _) => const SizedBox(width: 6),
+                itemBuilder: (context, i) {
+                  final d = departments[i];
+                  return _DeptPill(
+                    dept: d,
+                    active: d.name == selected,
+                    onTap: () => onSelect(d.name),
+                  );
+                },
+              ),
             ),
           ),
         ],
@@ -432,7 +444,9 @@ class _RailItem extends StatelessWidget {
                   hoverColor: c.border,
                   onTap: onTap,
                   semanticLabel: tip,
-                  child: Center(child: _RailLabel(name: d.name, active: active)),
+                  child: Center(
+                    child: _RailLabel(name: d.name, active: active),
+                  ),
                 ),
               ),
             ),

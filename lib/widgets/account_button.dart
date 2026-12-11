@@ -4,13 +4,14 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../services/auth_store.dart';
 import '../services/submission_store.dart';
 import '../theme/dash_theme.dart';
+import 'change_password_dialog.dart';
 import 'dash_ui.dart' show HoverSurface;
 import 'form_ui.dart';
 
 /// Góc phải header:
 /// - Chưa đăng nhập → nút "Đăng nhập".
 /// - Đã đăng nhập → avatar chữ cái; admin có chấm vàng + số site chờ duyệt.
-///   Bấm → menu: Website của tôi · Duyệt website (admin) · Đăng xuất.
+///   Bấm → menu: Website của tôi · Duyệt website (admin) · Đổi mật khẩu · Đăng xuất.
 class AccountButton extends StatelessWidget {
   final VoidCallback onLogin;
   final VoidCallback onMySites;
@@ -163,6 +164,11 @@ class AccountButton extends StatelessWidget {
         const SizedBox(height: 4),
         Divider(height: 1, color: c.border),
         const SizedBox(height: 4),
+        item(
+          LucideIcons.keyRound,
+          'Đổi mật khẩu',
+          () => showChangePasswordDialog(context),
+        ),
         item(LucideIcons.logOut, 'Đăng xuất', auth.logout),
       ],
       builder: (context, ctrl, _) {

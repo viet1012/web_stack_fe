@@ -10,6 +10,7 @@ import '../services/auth_store.dart';
 import '../services/screenshot_store.dart';
 import '../services/status_store.dart';
 import '../theme/dash_theme.dart';
+import '../theme/responsive.dart';
 import 'dash_ui.dart';
 import 'site_icons.dart';
 import 'site_thumbnail.dart';
@@ -36,6 +37,9 @@ class WebsiteCard extends StatefulWidget {
   /// Sửa site (chỉ truyền khi người xem là IT/admin). null → ẩn nút.
   final VoidCallback? onEdit;
 
+  /// Tay nắm ⠿ ở cạnh trái (vd. kéo thả đổi chỗ). null → không hiện.
+  final Widget? moveHandle;
+
   const WebsiteCard({
     super.key,
     required this.website,
@@ -47,6 +51,7 @@ class WebsiteCard extends StatefulWidget {
     this.starred = false,
     this.onToggleStar,
     this.onEdit,
+    this.moveHandle,
   });
 
   @override
@@ -157,7 +162,12 @@ class _WebsiteCardState extends State<WebsiteCard> {
     // (có preview) hoặc góc phải card (tắt preview). Hàng tên có trọn chiều
     // ngang → tên không bị bẻ giữa chữ, các card thẳng hàng.
     // Màn hẹp (cảm ứng, không hover) → nút nằm cố định ở hàng tên.
-    final floating = MediaQuery.sizeOf(context).width >= 600;
+    // Máy tính bảng cảm ứng (màn rộng nhưng không hover) → cũng dùng nút cố định.
+    final floating = kCanHover && MediaQuery.sizeOf(context).width >= Bp.phone;
+    // Chừa chỗ cho tay nắm ⠿ ở cạnh trái.
+    final handleGap = widget.moveHandle != null ? MoveHandleIcon.width : 0.0;
+    // Lề trái card: tay nắm nằm ở cạnh trái → nội dung lùi vào.
+    final leftPad = handleGap > 10 ? handleGap : 10.0;
 
     return ValueListenableBuilder<SiteStatus>(
       valueListenable: widget.status,
@@ -192,7 +202,7 @@ class _WebsiteCardState extends State<WebsiteCard> {
                     // Tên · chấm · địa chỉ (+ nút khi màn hẹp)
                     Padding(
                       padding: EdgeInsets.fromLTRB(
-                        10,
+                        leftPad,
                         10,
                         floating ? 12 : 6,
                         10,
@@ -298,7 +308,7 @@ class _WebsiteCardState extends State<WebsiteCard> {
                     // hàng tên/địa chỉ.
                     if (widget.showPreview)
                       Padding(
-                        padding: const EdgeInsets.fromLTRB(10, 0, 10, 10),
+                        padding: EdgeInsets.fromLTRB(leftPad, 0, 10, 10),
                         child: Stack(
                           children: [
                             ScreenFrame(child: _preview(s)),
@@ -317,6 +327,13 @@ class _WebsiteCardState extends State<WebsiteCard> {
                 // Tắt preview → thanh nút nổi ở góc phải trên card.
                 if (floating && !widget.showPreview)
                   Positioned(top: 8, right: 8, child: _floatingActions(t)),
+                if (widget.moveHandle != null)
+                  Positioned(
+                    top: 0,
+                    bottom: 0,
+                    left: 0,
+                    child: widget.moveHandle!,
+                  ),
               ],
             ),
           ),
@@ -390,6 +407,57 @@ class ScreenFrame extends StatelessWidget {
           ),
           AspectRatio(aspectRatio: 16 / 9, child: child),
         ],
+      ),
+    );
+  }
+}
+
+/// Tay nắm kéo thả: icon ⠿ giữa cạnh trái card (chỉ hình — phần kéo
+/// do nơi dùng bọc ngoài). Hover → đường đậm hơn, con trỏ "grab"; nuốt tap để
+/// bấm vào đường không mở site.
+class MoveHandleIcon extends StatefulWidget {
+  /// Bề rộng vùng bấm (đường kẻ nằm giữa vùng này).
+  static const double width = 22;
+
+  const MoveHandleIcon({super.key});
+
+  @override
+  State<MoveHandleIcon> createState() => _MoveHandleIconState();
+}
+
+class _MoveHandleIconState extends State<MoveHandleIcon> {
+  bool _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.dash;
+    return Tooltip(
+      message: 'Giữ và kéo để đổi chỗ',
+      waitDuration: const Duration(milliseconds: 500),
+      child: MouseRegion(
+        cursor: SystemMouseCursors.grab,
+        onEnter: (_) => setState(() => _hover = true),
+        onExit: (_) => setState(() => _hover = false),
+        child: GestureDetector(
+          onTap: () {},
+          behavior: HitTestBehavior.opaque,
+          child: SizedBox(
+            width: MoveHandleIcon.width,
+            // Icon "grip" 2 cột chấm (⠿), giữa cạnh trái — màu chữ chính
+            // cho dễ thấy; hover thêm nền xám.
+            child: Center(
+              child: AnimatedContainer(
+                duration: Motion.of(context, Motion.fast),
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                decoration: BoxDecoration(
+                  color: _hover ? c.surface2 : Colors.transparent,
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: Icon(LucideIcons.gripVertical, size: 20, color: c.text),
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }

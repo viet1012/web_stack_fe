@@ -6,6 +6,7 @@ import '../services/auth_store.dart';
 import '../services/submission_store.dart';
 import '../services/website_service.dart' show apiErrorMessage;
 import '../theme/dash_theme.dart';
+import '../theme/responsive.dart';
 import 'dash_ui.dart' show breakableHost, openInNewTab;
 import 'form_ui.dart';
 import 'site_icons.dart';
@@ -104,25 +105,27 @@ class _MySitesPanelState extends State<MySitesPanel> {
             if (mine.isNotEmpty) ...[
               SizedBox(
                 height: 34,
-                child: ListView(
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.symmetric(horizontal: 20),
-                  children: [
-                    for (final t in _Tab.values) ...[
-                      _TabPill(
-                        label: switch (t) {
-                          _Tab.all => 'Tất cả',
-                          _Tab.pending => 'Chờ duyệt',
-                          _Tab.live => 'Đang hiển thị',
-                          _Tab.rejected => 'Bị từ chối',
-                        },
-                        count: n(t),
-                        selected: _tab == t,
-                        onTap: () => setState(() => _tab = t),
-                      ),
-                      const SizedBox(width: 6),
+                child: DragScroll(
+                  child: ListView(
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.symmetric(horizontal: 20),
+                    children: [
+                      for (final t in _Tab.values) ...[
+                        _TabPill(
+                          label: switch (t) {
+                            _Tab.all => 'Tất cả',
+                            _Tab.pending => 'Chờ duyệt',
+                            _Tab.live => 'Đang hiển thị',
+                            _Tab.rejected => 'Bị từ chối',
+                          },
+                          count: n(t),
+                          selected: _tab == t,
+                          onTap: () => setState(() => _tab = t),
+                        ),
+                        const SizedBox(width: 6),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
               ),
               const SizedBox(height: 12),
@@ -258,34 +261,45 @@ class _MyItem extends StatelessWidget {
                   color: t.offBg,
                   borderRadius: BorderRadius.circular(10),
                 ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text.rich(
-                        TextSpan(
-                          children: [
-                            const TextSpan(
-                              text: 'Lý do: ',
-                              style: TextStyle(fontWeight: FontWeight.w700),
-                            ),
-                            TextSpan(text: s.rejectReason ?? '—'),
-                          ],
-                        ),
-                        style: TextStyle(
-                          color: t.offFg,
-                          fontSize: 12.5,
-                          height: 1.4,
-                        ),
+                child: Builder(
+                  builder: (context) {
+                    final reason = Text.rich(
+                      TextSpan(
+                        children: [
+                          const TextSpan(
+                            text: 'Lý do: ',
+                            style: TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                          TextSpan(text: s.rejectReason ?? '—'),
+                        ],
                       ),
-                    ),
-                    const SizedBox(width: 8),
-                    DashButton.secondary(
+                      style: TextStyle(
+                        color: t.offFg,
+                        fontSize: 12.5,
+                        height: 1.4,
+                      ),
+                    );
+                    final button = DashButton.secondary(
                       label: 'Sửa & gửi lại',
                       icon: LucideIcons.pencil,
                       height: 32,
                       onPressed: onEdit,
-                    ),
-                  ],
+                    );
+                    // Panel hẹp (điện thoại): lý do ở trên, nút ở dưới.
+                    if (Bp.isTiny(context)) {
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [reason, const SizedBox(height: 8), button],
+                      );
+                    }
+                    return Row(
+                      children: [
+                        Expanded(child: reason),
+                        const SizedBox(width: 8),
+                        button,
+                      ],
+                    );
+                  },
                 ),
               ),
             ),
@@ -329,7 +343,12 @@ class _ItemMenu extends StatelessWidget {
       alignmentOffset: const Offset(-150, 0),
       style: dashMenuStyle(c),
       menuChildren: [
-        if (s.isLive) item(LucideIcons.externalLink, 'Mở website', () => openInNewTab(s.url)),
+        if (s.isLive)
+          item(
+            LucideIcons.externalLink,
+            'Mở website',
+            () => openInNewTab(s.url),
+          ),
         item(LucideIcons.pencil, 'Sửa', onEdit),
         item(
           s.isPending ? LucideIcons.undo2 : LucideIcons.trash2,
@@ -346,7 +365,9 @@ class _ItemMenu extends StatelessWidget {
           color: c.muted,
           visualDensity: VisualDensity.compact,
           style: IconButton.styleFrom(
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(8),
+            ),
           ),
         ),
       ),
@@ -433,7 +454,11 @@ class _Empty extends StatelessWidget {
             const SizedBox(height: 16),
             Text(
               'Chưa có website nào',
-              style: displayText(size: 16, weight: FontWeight.w700, color: c.text),
+              style: displayText(
+                size: 16,
+                weight: FontWeight.w700,
+                color: c.text,
+              ),
             ),
             const SizedBox(height: 6),
             Text(

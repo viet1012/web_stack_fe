@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:flutter/services.dart';
 
+import '../holiday/holiday_decor.dart';
 import '../models/submission.dart';
 import '../models/website.dart';
 import '../services/auth_store.dart';
@@ -16,6 +17,7 @@ import '../services/submission_store.dart';
 import '../services/visit_store.dart';
 import '../services/website_service.dart';
 import '../theme/dash_theme.dart';
+import '../theme/responsive.dart';
 import '../widgets/site_icons.dart' show SiteIcon;
 import '../widgets/account_button.dart';
 import '../widgets/dash_ui.dart';
@@ -118,6 +120,7 @@ class _DashboardState extends State<Dashboard>
       debugPrint('[RELOAD SITES ERROR] $e');
     }
   }
+
   final StatusStore store = StatusStore();
   final ScreenshotStore shots = ScreenshotStore();
   final VisitStore visits = VisitStore()..load();
@@ -960,8 +963,8 @@ class _DashboardState extends State<Dashboard>
   Widget build(BuildContext context) {
     final c = context.dash;
     final width = MediaQuery.sizeOf(context).width;
-    final narrow = width < 900;
-    final pad = width < 600 ? 16.0 : 24.0;
+    final narrow = width < Bp.tablet;
+    final pad = width < Bp.tiny ? 12.0 : (width < Bp.phone ? 16.0 : 24.0);
     // Đủ chỗ (sidebar + tiêu đề + search 240 + filter + refresh) → 1 hàng.
     final sideW = narrow
         ? 0.0
@@ -1000,7 +1003,7 @@ class _DashboardState extends State<Dashboard>
         collapsed: _sidebarCollapsed,
         onToggleCollapsed: _toggleSidebar,
         onSelect: _selectDept,
-        actions: compact ? actions(compact: width < 600) : null,
+        actions: compact ? actions(compact: width < Bp.phone) : null,
       ),
     );
 
@@ -1084,14 +1087,18 @@ class _DashboardState extends State<Dashboard>
       // Màn rộng: sidebar nằm ĐÈ lên nội dung (Stack). Nội dung chỉ đổi lề
       // trái 1 lần khi bấm đóng/mở → lưới card layout lại đúng 1 lần, còn
       // animation độ rộng chỉ chạy trên sidebar → mượt, không lag.
+      // HolidayLayers: trang trí ngày lễ (tự ẩn ngày thường) chỉ phủ vùng
+      // nội dung, không đè sidebar.
       body: narrow
-          ? scroll
+          ? HolidayLayers(cornerProp: true, child: scroll)
           : Stack(
               children: [
                 Positioned.fill(
                   child: Padding(
                     padding: EdgeInsets.only(left: sideW),
-                    child: scroll,
+                    // Sidebar rộng / thu gọn đều tự có vật trang trí
+                    // (thẻ cảnh / ô mini) → không đặt thêm ở góc nội dung.
+                    child: HolidayLayers(child: scroll),
                   ),
                 ),
                 Positioned(
@@ -1212,12 +1219,12 @@ class _DashboardState extends State<Dashboard>
     final w = items[i];
     return SizedBox(
       width: cardW,
-      // Kéo thả để đổi thứ tự (lưu itpro.favOrder).
+      // Giữ icon ⠿ ở cạnh trái rồi kéo thả để đổi thứ tự (lưu itpro.favOrder).
       child: _FavSlot(
         id: w.id,
         width: cardW,
         onDrop: (dragId) => _moveFav(items, dragId, w.id),
-        card: RepaintBoundary(
+        cardBuilder: (handle) => RepaintBoundary(
           child: WebsiteCard(
             key: ValueKey('freq-${w.id}'),
             website: w,
@@ -1229,6 +1236,7 @@ class _DashboardState extends State<Dashboard>
             starred: _starred.contains(w.id),
             onToggleStar: () => _toggleStar(w),
             onEdit: auth.isAdmin ? () => _editSite(w) : null,
+            moveHandle: handle,
           ),
         ),
       ),
@@ -1240,6 +1248,18 @@ class _DashboardState extends State<Dashboard>
   // ------------------------------------------------------------
 
   Widget _toolbar(double pad, bool narrow) {
+    // Điện thoại: search 1 hàng, bộ lọc 1 hàng trải hết chiều ngang
+    // (3 nút chia đều → dễ bấm bằng ngón tay, không lệch trái).
+    if (Bp.isPhone(context)) {
+      final items = _toolbarItems(searchWidth: double.infinity, expand: true);
+      return Padding(
+        padding: EdgeInsets.fromLTRB(pad, 14, pad, 0),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [items[0], const SizedBox(height: 8), items[1]],
+        ),
+      );
+    }
     return Padding(
       padding: EdgeInsets.fromLTRB(pad, 14, pad, 0),
       child: Wrap(
@@ -1252,7 +1272,10 @@ class _DashboardState extends State<Dashboard>
   }
 
   /// Search + segmented; dùng chung cho toolbar riêng và header (màn rộng).
-  List<Widget> _toolbarItems({required double searchWidth}) {
+  List<Widget> _toolbarItems({
+    required double searchWidth,
+    bool expand = false,
+  }) {
     var nAll = 0, nOn = 0, nOff = 0;
     for (final w in all) {
       if (!_inDept(w) || !_matchQuery(w)) continue;
@@ -1275,6 +1298,7 @@ class _DashboardState extends State<Dashboard>
       _Segmented(
         key: _tk.filter,
         value: statusFilter,
+        expand: expand,
         onChanged: (v) => setState(() => statusFilter = v),
         items: [
           (StatusFilter.all, 'All', nAll),
@@ -1649,7 +1673,6 @@ class _Header extends StatelessWidget {
   /// ở thanh trên cùng).
   final Widget? actions;
 
-
   const _Header({
     required this.tourKeys,
     required this.onHelp,
@@ -1696,16 +1719,25 @@ class _Header extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                'Website Dashboard',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: displayText(
-                  size: 21,
-                  weight: FontWeight.w700,
-                  color: c.text,
-                  letterSpacing: -.3,
-                ),
+              Row(
+                children: [
+                  Flexible(
+                    child: Text(
+                      'Website Dashboard',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: displayText(
+                        size: Bp.isTiny(context) ? 18 : 21,
+                        weight: FontWeight.w700,
+                        color: c.text,
+                        letterSpacing: -.3,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  // Chip ngày lễ (ngày thường → không chiếm chỗ).
+                  HolidayBadge(compact: Bp.isTiny(context)),
+                ],
               ),
               const SizedBox(height: 2),
               Row(
@@ -1769,7 +1801,9 @@ class _Header extends StatelessWidget {
                   : 'Hiện preview tất cả site',
               active: showPreview,
               onTap: onTogglePreview,
-              child: Icon(showPreview ? LucideIcons.image : LucideIcons.imageOff),
+              child: Icon(
+                showPreview ? LucideIcons.image : LucideIcons.imageOff,
+              ),
             ),
             _ThemeToggle(key: tourKeys.theme),
             ValueListenableBuilder<bool>(
@@ -2025,9 +2059,18 @@ class _GroupHeader extends StatelessWidget {
     final t = context.tone;
     return Row(
       children: [
-        Text(
-          name,
-          style: displayText(size: 15, weight: FontWeight.w700, color: c.text),
+        // Tên phòng ban dài + khung hẹp (điện thoại) → cắt "…" thay vì tràn.
+        Flexible(
+          child: Text(
+            name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: displayText(
+              size: 15,
+              weight: FontWeight.w700,
+              color: c.text,
+            ),
+          ),
         ),
         const SizedBox(width: 10),
         Tooltip(
@@ -2057,7 +2100,6 @@ class _GroupHeader extends StatelessWidget {
             ],
           ),
         ),
-        const Spacer(),
       ],
     );
   }
@@ -2067,56 +2109,76 @@ class _GroupHeader extends StatelessWidget {
 // FAV SLOT — kéo thả đổi thứ tự Frequently visited
 // ============================================================
 
-/// 1 ô trong Frequently visited: vừa kéo được (Draggable) vừa nhận thả
-/// (DragTarget).
-/// - Đang kéo: card bay theo chuột (bóng đổ), ô gốc mờ đi.
+/// 1 ô trong Frequently visited: nhận thả (DragTarget); chỉ tay nắm ⠿ (cạnh trái)
+/// card mới kéo được (Draggable).
+/// - Giữ ⠿ rồi kéo: card bay theo chuột (bóng đổ), ô gốc mờ đi.
 /// - Rê qua ô khác: ô đó hiện viền đậm → biết sẽ thả vào đâu.
-/// - Bấm nhẹ (không kéo) vẫn dùng được nút / ảnh bình thường.
-class _FavSlot extends StatelessWidget {
+/// - Phần còn lại của card bấm bình thường (mở site, nút sao/sửa/copy).
+class _FavSlot extends StatefulWidget {
   final int id;
   final double width;
-  final Widget card;
+
+  /// Dựng card với tay nắm [handle] (null = card tĩnh, dùng làm bóng kéo).
+  final Widget Function(Widget? handle) cardBuilder;
   final ValueChanged<int> onDrop;
 
   const _FavSlot({
     required this.id,
     required this.width,
-    required this.card,
+    required this.cardBuilder,
     required this.onDrop,
   });
 
   @override
+  State<_FavSlot> createState() => _FavSlotState();
+}
+
+class _FavSlotState extends State<_FavSlot> {
+  bool _dragging = false;
+
+  void _setDragging(bool v) {
+    if (mounted && _dragging != v) setState(() => _dragging = v);
+  }
+
+  @override
   Widget build(BuildContext context) {
     final c = context.dash;
+    final id = widget.id;
+
+    final handle = Draggable<int>(
+      data: id,
+      maxSimultaneousDrags: 1,
+      // Card bay theo chuột: cùng cỡ, có bóng, hơi trong suốt.
+      feedback: Material(
+        color: Colors.transparent,
+        elevation: 12,
+        shadowColor: Colors.black54,
+        borderRadius: BorderRadius.circular(12),
+        child: Opacity(
+          opacity: .94,
+          child: SizedBox(
+            width: widget.width,
+            child: IntrinsicHeight(
+              child: widget.cardBuilder(const MoveHandleIcon()),
+            ),
+          ),
+        ),
+      ),
+      onDragStarted: () => _setDragging(true),
+      onDragEnd: (_) => _setDragging(false),
+      child: const MoveHandleIcon(),
+    );
+    final card = widget.cardBuilder(handle);
 
     return DragTarget<int>(
       onWillAcceptWithDetails: (d) => d.data != id,
-      onAcceptWithDetails: (d) => onDrop(d.data),
+      onAcceptWithDetails: (d) => widget.onDrop(d.data),
       builder: (context, candidates, _) {
         final over = candidates.isNotEmpty;
         return Stack(
           fit: StackFit.expand,
           children: [
-            Draggable<int>(
-              data: id,
-              maxSimultaneousDrags: 1,
-              // Card bay theo chuột: cùng cỡ, có bóng, hơi trong suốt.
-              feedback: Material(
-                color: Colors.transparent,
-                elevation: 12,
-                shadowColor: Colors.black54,
-                borderRadius: BorderRadius.circular(12),
-                child: Opacity(
-                  opacity: .94,
-                  child: SizedBox(
-                    width: width,
-                    child: IntrinsicHeight(child: card),
-                  ),
-                ),
-              ),
-              childWhenDragging: Opacity(opacity: .3, child: card),
-              child: MouseRegion(cursor: SystemMouseCursors.grab, child: card),
-            ),
+            Opacity(opacity: _dragging ? .3 : 1, child: card),
             // Viền chỉ chỗ thả.
             if (over)
               IgnorePointer(
@@ -2226,11 +2288,15 @@ class _Segmented extends StatelessWidget {
   final ValueChanged<StatusFilter> onChanged;
   final List<(StatusFilter, String, int)> items;
 
+  /// true = trải hết chiều ngang, các nút chia đều (điện thoại).
+  final bool expand;
+
   const _Segmented({
     super.key,
     required this.value,
     required this.onChanged,
     required this.items,
+    this.expand = false,
   });
 
   @override
@@ -2246,54 +2312,59 @@ class _Segmented extends StatelessWidget {
         border: Border.all(color: c.border),
       ),
       child: Row(
-        mainAxisSize: MainAxisSize.min,
+        mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
         children: [
           for (final (key, label, count) in items)
-            Semantics(
-              selected: key == value,
-              button: true,
-              child: Material(
-                color: Colors.transparent,
-                child: InkWell(
-                  onTap: () => onChanged(key),
-                  borderRadius: BorderRadius.circular(7),
-                  child: AnimatedContainer(
-                    duration: d,
-                    curve: Motion.curve,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 11,
-                      vertical: 6,
-                    ),
-                    decoration: BoxDecoration(
-                      color: key == value ? c.ink : Colors.transparent,
-                      borderRadius: BorderRadius.circular(7),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          label,
-                          style: TextStyle(
-                            color: key == value ? c.onInk : c.text,
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w600,
+            _wrap(
+              Semantics(
+                selected: key == value,
+                button: true,
+                child: Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    onTap: () => onChanged(key),
+                    borderRadius: BorderRadius.circular(7),
+                    child: AnimatedContainer(
+                      duration: d,
+                      curve: Motion.curve,
+                      padding: EdgeInsets.symmetric(
+                        horizontal: 11,
+                        vertical: expand ? 8 : 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: key == value ? c.ink : Colors.transparent,
+                        borderRadius: BorderRadius.circular(7),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Text(
+                            label,
+                            style: TextStyle(
+                              color: key == value ? c.onInk : c.text,
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
-                        ),
-                        const SizedBox(width: 6),
-                        Text(
-                          '$count',
-                          style: TextStyle(
-                            color: key == value
-                                ? c.onInk.withValues(alpha: .7)
-                                : (key == StatusFilter.offline && count > 0
-                                      ? context.tone.offFg
-                                      : c.muted),
-                            fontSize: 12,
-                            fontWeight: FontWeight.w500,
-                            fontFeatures: const [FontFeature.tabularFigures()],
+                          const SizedBox(width: 6),
+                          Text(
+                            '$count',
+                            style: TextStyle(
+                              color: key == value
+                                  ? c.onInk.withValues(alpha: .7)
+                                  : (key == StatusFilter.offline && count > 0
+                                        ? context.tone.offFg
+                                        : c.muted),
+                              fontSize: 12,
+                              fontWeight: FontWeight.w500,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -2303,6 +2374,8 @@ class _Segmented extends StatelessWidget {
       ),
     );
   }
+
+  Widget _wrap(Widget child) => expand ? Expanded(child: child) : child;
 }
 
 // ============================================================
