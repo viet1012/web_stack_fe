@@ -215,6 +215,22 @@ class WebsiteService {
     }
   }
 
+  // SSO: url của site kèm ?sso_ticket= (1 lần, 60s) → site đích tự đăng nhập.
+  // Chưa đăng nhập / site chưa bật SSO / lỗi → null (mở url thường).
+  static Future<String?> fetchSsoUrl(int websiteId) async {
+    try {
+      final res = await dio.post(
+        '/api/auth/sso/ticket',
+        data: {'websiteId': websiteId},
+        options: Options(receiveTimeout: const Duration(seconds: 8)),
+      );
+      final url = (res.data as Map)['url'];
+      return url is String && url.isNotEmpty ? url : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
   // Ảnh screenshot. Phải encode URL (?, &, # bị cắt → ảnh lỗi);
   // t = capturedAt để cache-bust khi có ảnh mới.
   static String screenshotUrl(String url, {Object? t}) {

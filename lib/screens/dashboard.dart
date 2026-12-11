@@ -854,7 +854,7 @@ class _DashboardState extends State<Dashboard>
   // ============================================================
 
   void _open(Website w) {
-    openInNewTab(w.url);
+    openWebsite(w);
     visits.record(w.id);
   }
 

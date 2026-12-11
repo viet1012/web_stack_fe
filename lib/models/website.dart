@@ -36,6 +36,10 @@ class Website {
   /// (/api/websites/{id}/favicon), không có thì glyph.
   final String? customIcon;
 
+  /// Site dùng chung đăng nhập (F2_ProductionControl_Session): mở từ dashboard
+  /// kèm ticket SSO → tự đăng nhập. IT bật bằng cột F2_websites.sso_enabled.
+  final bool ssoEnabled;
+
   Website({
     required this.id,
     required this.name,
@@ -51,6 +55,7 @@ class Website {
     this.ownerName,
     this.previewImage,
     this.customIcon,
+    this.ssoEnabled = false,
   });
 
   factory Website.fromJson(Map<String, dynamic> json) {
@@ -69,6 +74,7 @@ class Website {
       ownerName: json['ownerName'] as String?,
       previewImage: resolveApiUrl(json['previewUrl'] as String?),
       customIcon: resolveApiUrl(json['customIconUrl'] as String?),
+      ssoEnabled: json['ssoEnabled'] == true,
     );
   }
 }

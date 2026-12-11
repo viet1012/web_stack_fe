@@ -208,7 +208,7 @@ class _PreviewDialogState extends State<_PreviewDialog> {
             icon: LucideIcons.externalLink,
             tooltip: 'Open in new tab',
             size: 18,
-            onPressed: () => openInNewTab(_url),
+            onPressed: () => openWebsite(widget.website),
           ),
           DashIconButton(
             icon: LucideIcons.copy,
@@ -279,7 +279,7 @@ class _PreviewDialogState extends State<_PreviewDialog> {
                   ),
                   const SizedBox(height: 16),
                   FilledButton.icon(
-                    onPressed: () => openInNewTab(_url),
+                    onPressed: () => openWebsite(widget.website),
                     icon: const Icon(LucideIcons.externalLink, size: 16),
                     label: const Text('Open in new tab'),
                   ),
@@ -335,7 +335,7 @@ class _PreviewDialogState extends State<_PreviewDialog> {
                 ),
               ),
               TextButton(
-                onPressed: () => openInNewTab(_url),
+                onPressed: () => openWebsite(widget.website),
                 child: const Text('Open in new tab'),
               ),
             ],

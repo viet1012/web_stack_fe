@@ -4,7 +4,10 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:flutter/services.dart';
 
+import '../models/website.dart';
+import '../services/auth_store.dart' show auth;
 import '../services/status_store.dart';
+import '../services/website_service.dart' show WebsiteService;
 import '../theme/dash_theme.dart';
 
 // ============================================================
@@ -12,6 +15,20 @@ import '../theme/dash_theme.dart';
 // ============================================================
 
 void openInNewTab(String url) => html.window.open(url, '_blank');
+
+/// Mở site; site bật SSO + đã đăng nhập → kèm ticket để site đích tự đăng nhập.
+/// Mở tab trống NGAY trong lượt click (sau await trình duyệt sẽ chặn popup),
+/// lấy ticket xong mới chuyển tab sang url. Lỗi → mở url thường.
+void openWebsite(Website w) {
+  if (!w.ssoEnabled || !auth.loggedIn) {
+    openInNewTab(w.url);
+    return;
+  }
+  final tab = html.window.open('', '_blank');
+  WebsiteService.fetchSsoUrl(w.id).then((url) {
+    tab.location.href = url ?? w.url;
+  });
+}
 
 Future<void> copyUrl(BuildContext context, String url) async {
   await Clipboard.setData(ClipboardData(text: url));
