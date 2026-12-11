@@ -121,9 +121,9 @@ class AuthStore extends ValueNotifier<AppUser?> {
       final t = j['token'];
       final exp = DateTime.tryParse('${j['expiresAt'] ?? ''}');
       if (t is! String || t.isEmpty) return;
-      // Hết hạn tuyệt đối (7 ngày) → bỏ. ExpiresAt trượt nên chỉ dùng tham khảo.
-      if (exp != null &&
-          exp.isBefore(DateTime.now().subtract(const Duration(days: 7)))) {
+      // Đã quá ExpiresAt (BE gia hạn trượt 30 ngày) → bỏ, không hiện "đang đăng nhập" giả.
+      if (exp != null && exp.isBefore(DateTime.now())) {
+        _clear();
         return;
       }
       _token = t;
