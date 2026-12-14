@@ -7,7 +7,7 @@ import '../services/submission_store.dart';
 import '../services/website_service.dart' show apiErrorMessage;
 import '../theme/dash_theme.dart';
 import '../theme/responsive.dart';
-import 'dash_ui.dart' show breakableHost, openInNewTab;
+import 'dash_ui.dart' show breakableHost, openSiteWithSso;
 import 'form_ui.dart';
 import 'site_icons.dart';
 
