@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- Không gửi url (có ticket) của trang này cho site khác -->
+  <meta name="referrer" content="no-referrer">
+  <title>IT PRO – Đăng nhập tự động</title>
+  <style>
+    html, body { height: 100%; margin: 0; }
+    body {
+      display: flex; align-items: center; justify-content: center;
+      background: #0d1117; color: #c9d1d9;
+      font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+    }
+    a { color: #58a6ff; }
+  </style>
+</head>
+<body>
+  <p id="msg">Đang đăng nhập…</p>
+  <script>
+    // ============================================================
+    // SSO "im lặng" cho site dùng chung phiên (vd backlog-web):
+    //   site đích chưa có phiên → chuyển tới  <dashboard>/sso.html?return=<url của nó>
+    //   trang này đọc token dashboard (localStorage "itpro.auth", cùng origin với app Flutter),
+    //   xin ticket với { returnUrl } rồi chuyển về  <return>?sso_ticket=…
+    //   Không có phiên / lỗi → về  <return>?sso_error=… để site đích hiện trang login của nó.
+    // Trang tĩnh, không tải Flutter → nhanh. BE kiểm returnUrl thuộc site bật SSO.
+    // ============================================================
+    (function () {
+      var msg = document.getElementById('msg');
+
+      // Giữ cùng quy tắc với resolveApiBase() (lib/services/website_service.dart).
+      // Không nhận địa chỉ API từ query: token dashboard chỉ được gửi tới BE của mình.
+      var host = location.hostname;
+      var local = host === 'localhost' || host === '127.0.0.1' || host === '';
+      var API = local ? 'http://localhost:9095' : 'http://192.168.122.16:9095';
+
+      var target = null;
+      try {
+        target = new URL(new URLSearchParams(location.search).get('return') || '');
+      } catch (e) {
+        target = null;
+      }
+      if (!target || (target.protocol !== 'http:' && target.protocol !== 'https:')) {
+        location.replace('./');
+        return;
+      }
+
+      // Lỗi: chỉ tự chuyển về khi chính site đó gửi người dùng tới đây (Referer cùng origin),
+      // để trang này không thành chỗ chuyển hướng tuỳ ý. Không có Referer → hiện link cho bấm.
+      function back(code) {
+        var u = new URL(target.href);
+        u.searchParams.delete('sso_ticket');
+        u.searchParams.set('sso_error', code);
+        var fromTarget = false;
+        try {
+          fromTarget = !!document.referrer && new URL(document.referrer).origin === target.origin;
+        } catch (e) {
+          fromTarget = false;
+        }
+        if (fromTarget) {
+          location.replace(u.href);
+          return;
+        }
+        msg.textContent = '';
+        msg.appendChild(document.createTextNode('Không đăng nhập tự động được. '));
+        var a = document.createElement('a');
+        a.href = u.href;
+        a.textContent = 'Quay lại ' + target.host;
+        msg.appendChild(a);
+      }
+
+      var token = null;
+      try {
+        var saved = JSON.parse(localStorage.getItem('itpro.auth') || 'null');
+        var exp = saved && saved.expiresAt ? Date.parse(saved.expiresAt) : NaN;
+        if (saved && typeof saved.token === 'string' && saved.token && !(exp < Date.now())) {
+          token = saved.token;
+        }
+      } catch (e) {
+        token = null;
+      }
+      if (!token) {
+        back('login_required');
+        return;
+      }
+
+      var ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+      var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, 8000) : null;
+
+      fetch(API + '/api/auth/sso/ticket', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+        body: JSON.stringify({ returnUrl: target.href }),
+        signal: ctrl ? ctrl.signal : undefined,
+      })
+        .then(function (res) {
+          return res.json().catch(function () { return null; }).then(function (data) {
+            if (res.ok && data && typeof data.url === 'string') {
+              var next = new URL(data.url);
+              if (next.origin === target.origin) {
+                location.replace(next.href);
+                return;
+              }
+            }
+            back(res.status === 401 ? 'login_required' : 'sso_failed');
+          });
+        })
+        .catch(function () {
+          back('sso_failed');
+        })
+        .then(function () {
+          if (timer) clearTimeout(timer);
+        });
+    })();
+  </script>
+</body>
+</html>

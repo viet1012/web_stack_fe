@@ -347,7 +347,7 @@ class _ItemMenu extends StatelessWidget {
           item(
             LucideIcons.externalLink,
             'Mở website',
-            () => openInNewTab(s.url),
+            () => openSiteWithSso(s.id, s.url, s.name),
           ),
         item(LucideIcons.pencil, 'Sửa', onEdit),
         item(

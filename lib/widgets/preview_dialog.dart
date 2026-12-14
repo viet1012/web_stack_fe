@@ -282,7 +282,7 @@ class _PreviewDialogState extends State<_PreviewDialog> {
             icon: LucideIcons.externalLink,
             tooltip: 'Open in new tab',
             size: 18,
-            onPressed: () => openInNewTab(_url),
+            onPressed: () => openWebsite(widget.website),
           ),
           MenuAnchor(
             style: dashMenuStyle(c),

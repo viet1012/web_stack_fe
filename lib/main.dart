@@ -6,6 +6,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'holiday/vn_holiday.dart';
 import 'screens/dashboard.dart';
 import 'theme/dash_theme.dart';
+import 'widgets/dash_ui.dart' show messengerKey;
 import 'widgets/theme_curtain.dart';
 
 Future<void> main() async {
@@ -62,6 +63,8 @@ class MyApp extends StatelessWidget {
       builder: (context, _) => MaterialApp(
         title: 'IT PRO', // tiêu đề tab trình duyệt
         debugShowCheckedModeBanner: false,
+        // Báo lỗi SSO khi mở site (openWebsite không có BuildContext)
+        scaffoldMessengerKey: messengerKey,
         theme: _theme(ThemeController.palette.value, Brightness.light),
         darkTheme: _theme(ThemeController.palette.value, Brightness.dark),
         themeMode: ThemeController.mode.value,

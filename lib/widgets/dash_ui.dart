@@ -16,17 +16,44 @@ import '../theme/dash_theme.dart';
 
 void openInNewTab(String url) => html.window.open(url, '_blank');
 
+/// ScaffoldMessenger gốc (gắn ở MaterialApp) → báo lỗi từ nơi không có BuildContext.
+final messengerKey = GlobalKey<ScaffoldMessengerState>();
+
+void showDashMessage(String text) {
+  final m = messengerKey.currentState;
+  if (m == null) return;
+  m.hideCurrentSnackBar();
+  m.showSnackBar(
+    SnackBar(content: Text(text), duration: const Duration(seconds: 6)),
+  );
+}
+
 /// Mở site; site bật SSO + đã đăng nhập → kèm ticket để site đích tự đăng nhập.
-/// Mở tab trống NGAY trong lượt click (sau await trình duyệt sẽ chặn popup),
-/// lấy ticket xong mới chuyển tab sang url. Lỗi → mở url thường.
 void openWebsite(Website w) {
   if (!w.ssoEnabled || !auth.loggedIn) {
     openInNewTab(w.url);
     return;
   }
+  openSiteWithSso(w.id, w.url, w.name);
+}
+
+/// Xin ticket rồi mở site. Mở tab trống NGAY trong lượt click (sau await trình
+/// duyệt sẽ chặn popup), lấy ticket xong mới chuyển tab sang url.
+/// Không lấy được ticket → vẫn mở url thường; lỗi thật thì báo (site chưa bật SSO thì không).
+/// Dùng trực tiếp khi không biết site có bật SSO không (vd "Website của tôi").
+void openSiteWithSso(int id, String url, String name) {
+  if (!auth.loggedIn) {
+    openInNewTab(url);
+    return;
+  }
   final tab = html.window.open('', '_blank');
-  WebsiteService.fetchSsoUrl(w.id).then((url) {
-    tab.location.href = url ?? w.url;
+  WebsiteService.fetchSsoUrl(id).then((r) {
+    tab.location.href = r.url ?? url;
+    if (r.error != null) {
+      showDashMessage(
+        'Không tự đăng nhập được vào $name: ${r.error}. Đã mở trang thường.',
+      );
+    }
   });
 }
 

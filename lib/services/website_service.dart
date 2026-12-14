@@ -40,7 +40,10 @@ String? resolveApiUrl(String? path) {
 }
 
 /// Lỗi BE dạng { code, message } → message tiếng Việt để hiện cho người dùng.
-String apiErrorMessage(Object e, [String fallback = 'Có lỗi xảy ra, vui lòng thử lại']) {
+String apiErrorMessage(
+  Object e, [
+  String fallback = 'Có lỗi xảy ra, vui lòng thử lại',
+]) {
   if (e is DioException) {
     final d = e.response?.data;
     if (d is Map && d['message'] is String) return d['message'] as String;
@@ -61,7 +64,7 @@ String apiErrorMessage(Object e, [String fallback = 'Có lỗi xảy ra, vui lò
 const kServerApi = 'http://192.168.122.16:9095';
 
 /// Địa chỉ BE khi chạy BE ở máy dev.
-const kLocalApi = 'http://localhost:9999';
+const kLocalApi = 'http://localhost:9095';
 
 /// Chọn BE tự động — KHÔNG cần sửa code khi đổi dev ↔ server:
 /// 1. `--dart-define=API_BASE=...` (vd. chạy FE ở máy dev nhưng dùng BE server).
@@ -216,8 +219,12 @@ class WebsiteService {
   }
 
   // SSO: url của site kèm ?sso_ticket= (1 lần, 60s) → site đích tự đăng nhập.
-  // Chưa đăng nhập / site chưa bật SSO / lỗi → null (mở url thường).
-  static Future<String?> fetchSsoUrl(int websiteId) async {
+  // Không lấy được → url null (nơi gọi mở url thường):
+  //   - site chưa bật SSO (400 SSO_DISABLED) → error null, không phải lỗi;
+  //   - lỗi thật (401, mạng, BE…) → error = lời nhắn tiếng Việt để báo người dùng.
+  static Future<({String? url, String? error})> fetchSsoUrl(
+    int websiteId,
+  ) async {
     try {
       final res = await dio.post(
         '/api/auth/sso/ticket',
@@ -225,9 +232,16 @@ class WebsiteService {
         options: Options(receiveTimeout: const Duration(seconds: 8)),
       );
       final url = (res.data as Map)['url'];
-      return url is String && url.isNotEmpty ? url : null;
-    } catch (_) {
-      return null;
+      if (url is String && url.isNotEmpty) return (url: url, error: null);
+      return (url: null, error: 'máy chủ không trả link đăng nhập');
+    } catch (e) {
+      if (e is DioException) {
+        final d = e.response?.data;
+        if (d is Map && d['code'] == 'SSO_DISABLED') {
+          return (url: null, error: null);
+        }
+      }
+      return (url: null, error: apiErrorMessage(e, 'không lấy được vé đăng nhập'));
     }
   }
 
