@@ -1,8 +1,12 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../calendar/work_calendar.dart';
 import '../theme/dash_theme.dart';
+import '../widgets/work_calendar_panel.dart'
+    show showWorkYearDialog, workCalendarTooltip;
 import 'vn_holiday.dart';
 
 /// Vật đặc trưng ngày lễ (vẽ tay bằng Canvas, không cần asset):
@@ -97,9 +101,69 @@ class _HolidayPropViewState extends State<HolidayPropView>
   }
 }
 
+/// Vùng bấm mở lịch làm việc cả năm: rê chuột / focus → phóng nhẹ, nhấn → lún
+/// xuống. [builder] nhận `hot` = đang rê chuột hoặc focus bằng bàn phím.
+class _CalendarTap extends StatefulWidget {
+  final String message;
+  final double hoverScale;
+  final Widget Function(BuildContext context, bool hot) builder;
+
+  const _CalendarTap({
+    required this.message,
+    required this.hoverScale,
+    required this.builder,
+  });
+
+  @override
+  State<_CalendarTap> createState() => _CalendarTapState();
+}
+
+class _CalendarTapState extends State<_CalendarTap> {
+  bool _hover = false;
+  bool _focus = false;
+  bool _down = false;
+
+  void _open() => showWorkYearDialog(context);
+
+  @override
+  Widget build(BuildContext context) {
+    final hot = _hover || _focus;
+    return Tooltip(
+      message: widget.message,
+      preferBelow: false,
+      child: Semantics(
+        button: true,
+        child: FocusableActionDetector(
+          mouseCursor: SystemMouseCursors.click,
+          onShowHoverHighlight: (v) => setState(() => _hover = v),
+          onShowFocusHighlight: (v) => setState(() => _focus = v),
+          actions: {
+            ActivateIntent: CallbackAction<ActivateIntent>(
+              onInvoke: (_) => _open(),
+            ),
+          },
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: _open,
+            onTapDown: (_) => setState(() => _down = true),
+            onTapUp: (_) => setState(() => _down = false),
+            onTapCancel: () => setState(() => _down = false),
+            child: AnimatedScale(
+              duration: Motion.of(context, Motion.fast),
+              curve: Motion.curve,
+              scale: _down ? .97 : (hot ? widget.hoverScale : 1),
+              child: widget.builder(context, hot),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// Thẻ "khung cảnh ngày lễ" ở cuối sidebar (khoảng trống dưới danh sách
-/// phòng ban): tên lễ + lời chúc + vật đặc trưng. Màn thấp (< 700 px),
-/// ngày thường hoặc đã tắt hiệu ứng → ẩn.
+/// phòng ban): tên lễ + lời chúc + vật đặc trưng. Bấm → lịch làm việc cả năm.
+/// Màn thấp (< 700 px), ngày thường hoặc đã tắt hiệu ứng → ẩn.
 class HolidaySidebarScene extends StatelessWidget {
   const HolidaySidebarScene({super.key});
 
@@ -119,55 +183,123 @@ class HolidaySidebarScene extends StatelessWidget {
         }
         final c = context.dash;
         final dark = context.isDark;
-        final accent = dark ? Color.lerp(h.primary, Colors.white, .28)! : h.primary;
-        return Container(
-          margin: const EdgeInsets.fromLTRB(12, 4, 12, 12),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(14),
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [
-                h.primary.withValues(alpha: dark ? .14 : .07),
-                h.secondary.withValues(alpha: dark ? .10 : .10),
-              ],
-            ),
-            border: Border.all(color: accent.withValues(alpha: dark ? .28 : .20)),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
-                child: Row(
-                  children: [
-                    Icon(h.icon, size: 13.5, color: accent),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Text(
-                        h.chipLabel(),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: displayText(size: 13, weight: FontWeight.w700, color: c.text),
-                      ),
+        final accent = dark
+            ? Color.lerp(h.primary, Colors.white, .28)!
+            : h.primary;
+        final now = DateTime.now();
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
+          child: _CalendarTap(
+            message: workCalendarTooltip(now),
+            hoverScale: 1.02,
+            builder: (context, hot) => AnimatedContainer(
+              duration: Motion.of(context, Motion.fast),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(14),
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    h.primary.withValues(
+                      alpha: (dark ? .14 : .07) * (hot ? 1.8 : 1),
                     ),
+                    h.secondary.withValues(alpha: hot ? .18 : .10),
                   ],
                 ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(12, 3, 12, 0),
-                child: Text(
-                  h.greeting,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: c.muted, fontSize: 11.5, height: 1.35),
+                border: Border.all(
+                  color: accent.withValues(
+                    alpha: hot ? .75 : (dark ? .28 : .20),
+                  ),
                 ),
               ),
-              Padding(
-                padding: const EdgeInsets.only(top: 4, bottom: 2),
-                child: Center(child: HolidayPropView(holiday: h, height: 112)),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
+                    child: Row(
+                      children: [
+                        Icon(h.icon, size: 13.5, color: accent),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            h.chipLabel(),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: displayText(
+                              size: 13,
+                              weight: FontWeight.w700,
+                              color: c.text,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 3, 12, 0),
+                    child: Text(
+                      h.greeting,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: c.muted,
+                        fontSize: 11.5,
+                        height: 1.35,
+                      ),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4, bottom: 2),
+                    child: Center(
+                      child: AnimatedScale(
+                        duration: Motion.of(context),
+                        curve: Motion.curve,
+                        alignment: Alignment.bottomCenter,
+                        scale: hot ? 1.06 : 1,
+                        child: HolidayPropView(holiday: h, height: 112),
+                      ),
+                    ),
+                  ),
+                  // Dòng gợi ý luôn hiện → màn cảm ứng cũng biết là bấm được.
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 4, 12, 9),
+                    child: Row(
+                      children: [
+                        Icon(
+                          LucideIcons.calendarDays,
+                          size: 13,
+                          color: hot ? c.text : c.muted,
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            'Xem lịch ${WorkCalendar.yearFor(now).year}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: hot ? c.text : c.muted,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                        AnimatedSlide(
+                          duration: Motion.of(context, Motion.fast),
+                          curve: Motion.curve,
+                          offset: Offset(hot ? .25 : 0, 0),
+                          child: Icon(
+                            LucideIcons.chevronRight,
+                            size: 14,
+                            color: hot ? c.text : c.muted,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
         );
       },
@@ -178,6 +310,7 @@ class HolidaySidebarScene extends StatelessWidget {
 /// Vật trang trí mini cho sidebar **thu gọn** (rail 64px): ô bo tròn nền
 /// ám màu ngày lễ, vật chính và bạn đồng hành (ông già Noel, đèn ông sao)
 /// thay nhau hiện, chuyển mờ nhẹ mỗi 6 s. Tooltip = tên lễ + lời chúc.
+/// Bấm → lịch làm việc cả năm.
 /// Màn thấp (< 600 px), ngày thường hoặc đã tắt hiệu ứng → ẩn.
 class HolidayRailProp extends StatelessWidget {
   const HolidayRailProp({super.key});
@@ -197,28 +330,39 @@ class HolidayRailProp extends StatelessWidget {
           return const SizedBox.shrink();
         }
         final dark = context.isDark;
-        final accent = dark ? Color.lerp(h.primary, Colors.white, .28)! : h.primary;
-        return Tooltip(
-          message: '${h.chipLabel()}\n${h.greeting}',
-          preferBelow: false,
-          child: Container(
-            width: 48,
-            height: 52,
-            margin: const EdgeInsets.only(bottom: 10),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(12),
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [
-                  h.primary.withValues(alpha: dark ? .12 : .06),
-                  h.secondary.withValues(alpha: dark ? .12 : .12),
-                ],
+        final accent = dark
+            ? Color.lerp(h.primary, Colors.white, .28)!
+            : h.primary;
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: _CalendarTap(
+            message:
+                '${h.chipLabel()}\n${h.greeting}\n'
+                '${workCalendarTooltip(DateTime.now())}',
+            hoverScale: 1.08,
+            builder: (context, hot) => AnimatedContainer(
+              duration: Motion.of(context, Motion.fast),
+              width: 48,
+              height: 52,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(12),
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    h.primary.withValues(alpha: dark ? .12 : .06),
+                    h.secondary.withValues(alpha: dark ? .12 : .12),
+                  ],
+                ),
+                border: Border.all(
+                  color: accent.withValues(
+                    alpha: hot ? .75 : (dark ? .26 : .18),
+                  ),
+                ),
               ),
-              border: Border.all(color: accent.withValues(alpha: dark ? .26 : .18)),
+              padding: const EdgeInsets.fromLTRB(3, 4, 3, 2),
+              child: _RailProp(holiday: h),
             ),
-            padding: const EdgeInsets.fromLTRB(3, 4, 3, 2),
-            child: _RailProp(holiday: h),
           ),
         );
       },

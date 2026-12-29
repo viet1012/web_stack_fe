@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:flutter/services.dart';
 
+import '../calendar/work_calendar.dart' show dateOnly;
 import '../holiday/holiday_decor.dart';
 import '../models/submission.dart';
 import '../models/website.dart';
@@ -33,6 +34,7 @@ import '../widgets/site_thumbnail.dart' show Shimmer;
 import '../widgets/team_art.dart' show DeptHealth;
 import '../widgets/theme_picker.dart';
 import '../widgets/website_card.dart';
+import '../widgets/work_calendar_panel.dart';
 
 enum StatusFilter { all, online, offline }
 
@@ -43,6 +45,7 @@ class _TourKeys {
   final search = GlobalKey(debugLabel: 'tour.search');
   final filter = GlobalKey(debugLabel: 'tour.filter');
   final preview = GlobalKey(debugLabel: 'tour.preview');
+  final calendar = GlobalKey(debugLabel: 'tour.calendar');
   final theme = GlobalKey(debugLabel: 'tour.theme');
   final refresh = GlobalKey(debugLabel: 'tour.refresh');
   final help = GlobalKey(debugLabel: 'tour.help');
@@ -361,6 +364,15 @@ class _DashboardState extends State<Dashboard>
           body:
               'Bật/tắt ảnh chụp màn hình trên tất cả thẻ website. Tắt đi để '
               'danh sách gọn hơn. Lựa chọn được ghi nhớ.',
+        ),
+        TourStep(
+          target: _tk.calendar,
+          icon: LucideIcons.calendarDays,
+          title: 'Lịch làm việc',
+          body:
+              'Xem ngày nghỉ lễ, nghỉ công ty và số ngày còn lại đến kỳ nghỉ '
+              'kế tiếp. Chọn đúng ca của bạn (Hành chính & Ca A hoặc Ca B); '
+              'lựa chọn được ghi nhớ. Bấm "Xem cả năm" để mở lịch 12 tháng.',
         ),
         TourStep(
           target: _tk.theme,
@@ -969,8 +981,8 @@ class _DashboardState extends State<Dashboard>
     final sideW = narrow
         ? 0.0
         : (_sidebarCollapsed ? Sidebar.railWidth : Sidebar.wideWidth);
-    // + nút Thêm website & tài khoản (~290px) → ngưỡng cao hơn.
-    final inlineTools = width - sideW >= 1110;
+    // + nút Thêm website & tài khoản (~290px), nút lịch → ngưỡng cao hơn.
+    final inlineTools = width - sideW >= 1142;
     // Vùng nội dung hẹp: Thêm website / Đăng nhập / Refresh chỉ còn icon.
     final compactActions = width - sideW < 1000;
 
@@ -1785,7 +1797,8 @@ class _Header extends StatelessWidget {
         ),
         if (tools != null) ...[const SizedBox(width: 12), tools!],
         const SizedBox(width: 8),
-        // Cụm icon "xem": hướng dẫn · preview · theme · refresh (1 viền chung).
+        // Cụm icon "xem": hướng dẫn · preview · lịch · theme · refresh (1 viền
+        // chung).
         _ToolGroup(
           children: [
             _GroupIcon(
@@ -1805,6 +1818,7 @@ class _Header extends StatelessWidget {
                 showPreview ? LucideIcons.image : LucideIcons.imageOff,
               ),
             ),
+            _CalendarButton(key: tourKeys.calendar),
             _ThemeToggle(key: tourKeys.theme),
             ValueListenableBuilder<bool>(
               key: tourKeys.refresh,
@@ -1943,6 +1957,64 @@ class _GroupIcon extends StatelessWidget {
   }
 }
 
+/// Khung popover chung của các nút ở header (chủ đề màu, lịch làm việc).
+MenuStyle _popoverStyle(BuildContext context) {
+  final c = context.dash;
+  return MenuStyle(
+    backgroundColor: WidgetStatePropertyAll(c.surface),
+    surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
+    elevation: const WidgetStatePropertyAll(14),
+    shadowColor: WidgetStatePropertyAll(
+      Colors.black.withValues(alpha: context.isDark ? .6 : .18),
+    ),
+    padding: const WidgetStatePropertyAll(EdgeInsets.zero),
+    shape: WidgetStatePropertyAll(
+      RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(color: c.border),
+      ),
+    ),
+  );
+}
+
+/// Nút lịch làm việc: icon là tờ lịch ghi ngày hôm nay; bấm → popover tháng.
+/// Header dựng lại sau mỗi lần kiểm tra site (60s) → qua nửa đêm số tự đổi.
+class _CalendarButton extends StatefulWidget {
+  const _CalendarButton({super.key});
+
+  @override
+  State<_CalendarButton> createState() => _CalendarButtonState();
+}
+
+class _CalendarButtonState extends State<_CalendarButton> {
+  final _menu = MenuController();
+
+  @override
+  Widget build(BuildContext context) {
+    final today = dateOnly(DateTime.now());
+    return MenuAnchor(
+      controller: _menu,
+      alignmentOffset: const Offset(0, 8),
+      style: _popoverStyle(context),
+      menuChildren: [
+        WorkCalendarPopover(
+          key: ValueKey(today),
+          onOpenYear: () {
+            _menu.close();
+            showWorkYearDialog(this.context);
+          },
+        ),
+      ],
+      builder: (context, menu, _) => _GroupIcon(
+        tooltip: workCalendarTooltip(today),
+        active: menu.isOpen,
+        onTap: () => menu.isOpen ? menu.close() : menu.open(),
+        child: WorkCalendarIcon(today: today),
+      ),
+    );
+  }
+}
+
 /// Nút "Giao diện": mở popover chọn Sáng/Tối + chủ đề màu (gộp 1 nút cho gọn).
 /// Chấm nhỏ góc icon = màu nhấn của chủ đề đang dùng.
 class _ThemeToggle extends StatelessWidget {
@@ -1953,21 +2025,7 @@ class _ThemeToggle extends StatelessWidget {
     final c = context.dash;
     return MenuAnchor(
       alignmentOffset: const Offset(0, 8),
-      style: MenuStyle(
-        backgroundColor: WidgetStatePropertyAll(c.surface),
-        surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
-        elevation: const WidgetStatePropertyAll(14),
-        shadowColor: WidgetStatePropertyAll(
-          Colors.black.withValues(alpha: context.isDark ? .6 : .18),
-        ),
-        padding: const WidgetStatePropertyAll(EdgeInsets.zero),
-        shape: WidgetStatePropertyAll(
-          RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
-            side: BorderSide(color: c.border),
-          ),
-        ),
-      ),
+      style: _popoverStyle(context),
       menuChildren: const [ThemePanel()],
       builder: (context, menu, _) => _GroupIcon(
         tooltip: 'Giao diện: Sáng/Tối & chủ đề màu',

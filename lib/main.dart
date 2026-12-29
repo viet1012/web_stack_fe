@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import 'calendar/work_calendar.dart';
 import 'holiday/vn_holiday.dart';
 import 'screens/dashboard.dart';
 import 'theme/dash_theme.dart';
@@ -42,6 +43,7 @@ Future<void> main() async {
 
   await ThemeController.load();
   await HolidayController.load();
+  await WorkShiftController.load();
   runApp(const MyApp());
 }
 

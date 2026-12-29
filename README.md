@@ -139,6 +139,8 @@ lib/
 │   └── submission_store.dart     # Thêm / duyệt website (/api/submissions)
 ├── theme/
 │   └── dash_theme.dart           # Token màu Light/Dark, DashPalette (chủ đề màu), StatusTone, màu phòng ban, font, Motion, ThemeController
+├── calendar/
+│   └── work_calendar.dart        # Lịch làm việc / ngày nghỉ công ty theo năm (nhập từ thông báo)
 ├── holiday/                      # Trang trí ngày lễ (xem mục 11)
 │   ├── vn_lunar_calendar.dart    # Đổi dương → âm lịch VN (offline, múi giờ +7)
 │   ├── vn_holiday.dart           # Danh sách ngày lễ, mốc thời gian, HolidayController
@@ -152,6 +154,7 @@ lib/
     ├── site_icons.dart           # SiteIcon (favicon → glyph), map tên icon Lucide
     ├── dash_ui.dart              # Helper dùng chung: chip, chip trạng thái, Cert warning, copy/open
     ├── theme_curtain.dart        # Hiệu ứng rèm cửa khi đổi theme
+    ├── work_calendar_panel.dart  # Lịch làm việc: icon tờ lịch, popover tháng, dialog cả năm
     ├── theme_picker.dart         # Popover "Giao diện": Sáng/Tối + lưới chủ đề màu
     ├── site_thumbnail.dart       # Ảnh preview + placeholder
     ├── preview_dialog.dart       # Dialog xem live (iframe)
@@ -177,6 +180,7 @@ File cũ không còn được import ở đâu (có thể xoá): `screens/port_s
   (chấm xanh nếu không có site offline, đỏ nếu có).
 - Màn rộng: **search + bộ lọc All/Online/Offline nằm cùng hàng tiêu đề** (tiết kiệm chiều cao). Màn hẹp: xuống hàng riêng.
 - Nút **ẩn/hiện preview** (icon ảnh): bật/tắt ảnh preview của **tất cả** card cùng lúc, nhớ lựa chọn (`itpro.showPreview`).
+- Nút **Lịch làm việc** (icon tờ lịch ghi ngày hôm nay): popover đếm ngược đến kỳ nghỉ kế tiếp + lịch tháng (kèm âm lịch), chọn ca Hành chính & Ca A / Ca B; **Xem cả năm** → dialog 12 tháng. Có thông báo lịch năm mới → thêm 1 `WorkYear` vào `WorkCalendar.years` trong [`work_calendar.dart`](lib/calendar/work_calendar.dart).
 - Nút **Giao diện** (icon bảng màu, chấm nhỏ = màu chủ đề đang dùng): mở popover chọn **Sáng/Tối** + **chủ đề màu** (xem [mục 6](#theme)).
 - Nút **Refresh** (chụp lại ảnh + gọi lại status, khoá 10s).
 - Phím tắt: `/` focus ô search, `Esc` xoá search.
@@ -376,6 +380,7 @@ Thêm icon: sửa `kSiteIcons` (và `_byName` nếu muốn tự đoán) trong [`
 | `flutter.dash.themeMode` | `light` / `dark` (không có = theo hệ điều hành) |
 | `flutter.dash.palette` | id chủ đề màu: `graphite`, `it`, `ma`, `pc`, `product`, `factory`, `kvh`, `hr`, `te`, `classic` (không có = Graphite) |
 | `flutter.dash.lastSeen.v2` | Lần cuối mỗi site online |
+| `flutter.workcal.shift` | Ca đang chọn khi xem lịch làm việc: `dayA` (Hành chính & Ca A) / `b` (Ca B) |
 | `flutter.holiday_effects_off` | `true` = người dùng đã tắt trang trí ngày lễ (bấm chip ngày lễ ở header) |
 
 (Key có tiền tố `flutter.` do `shared_preferences` thêm vào.)
@@ -443,7 +448,7 @@ Dashboard **tự đổi giao diện** theo ngày lễ Việt Nam (+ Noel) — kh
 | Quầng màu + trăng / pháo hoa | **Sau** nội dung, mép trên → chỉ lộ ở khoảng trống, không che card |
 | Dây trang trí | Gọn trong ~16px mép trên vùng nội dung |
 | Hạt rơi | Thưa, rõ ở vùng tiêu đề, **mờ dần và tan hẳn trước lưới card** |
-| Vật đặc trưng | Sidebar mở rộng: thẻ cuối sidebar (ẩn khi màn thấp < 700px). Sidebar **thu gọn**: ô mini 48px trên dòng health, vật chính ↔ bạn đồng hành (ông già Noel, đèn ông sao) thay nhau hiện mỗi 6s, tooltip = lời chúc (ẩn khi màn < 600px). Màn < 900px: góc phải dưới (không nhận click) |
+| Vật đặc trưng | Sidebar mở rộng: thẻ cuối sidebar (ẩn khi màn thấp < 700px). Sidebar **thu gọn**: ô mini 48px trên dòng health, vật chính ↔ bạn đồng hành (ông già Noel, đèn ông sao) thay nhau hiện mỗi 6s, tooltip = lời chúc (ẩn khi màn < 600px). **Bấm vào thẻ / ô mini → mở lịch làm việc cả năm**. Màn < 900px: góc phải dưới (không nhận click) |
 
 Chỉ phủ vùng nội dung, không đè sidebar. Hệ điều hành bật **giảm chuyển động** → khung tĩnh.
 
