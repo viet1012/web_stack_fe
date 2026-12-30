@@ -24,27 +24,42 @@ Future<void> main() async {
   // (máy trong mạng nội bộ không có Internet sẽ mất hết chữ).
   GoogleFonts.config.allowRuntimeFetching = false;
 
-  // Tải trước mọi weight đang dùng → không bị nhảy chữ / giật khi lần đầu
-  // đổi mục (mỗi weight Google Fonts tải riêng). Tối đa 2s rồi vẫn chạy app.
+  // Debug web (DDC) nạp thư viện lucide_icons (hàng nghìn icon) ở lần đọc
+  // non-const ĐẦU TIÊN. Nếu lần đó nằm sâu trong cây widget → Stack Overflow.
+  // Đọc 1 icon ở đây (stack còn nông) để thư viện được khởi tạo sẵn.
+  debugPrint('icons ready: ${LucideIcons.x.codePoint}');
+
+  // Font + cài đặt đã lưu tải SONG SONG (trước đây lần lượt từng bước).
+  await Future.wait([
+    _bootFonts(),
+    ThemeController.load(),
+    HolidayController.load(),
+    WorkShiftController.load(),
+  ]);
+  runApp(const MyApp());
+}
+
+/// Tải trước mọi weight đang dùng → không bị nhảy chữ / giật khi lần đầu
+/// đổi mục (mỗi weight Google Fonts tải riêng). Tối đa 2s rồi vẫn chạy app.
+///
+/// web/index.html `<link rel="preload">` đúng các file này để trình duyệt tải
+/// ngay từ đầu, song song với main.dart.js → tới đây thường đã có sẵn.
+/// Thêm / bớt weight thì sửa cả 2 nơi.
+Future<void> _bootFonts() async {
   try {
     await GoogleFonts.pendingFonts([
-      for (final w in [FontWeight.w400, FontWeight.w500, FontWeight.w600, FontWeight.w700])
+      for (final w in [
+        FontWeight.w400,
+        FontWeight.w500,
+        FontWeight.w600,
+        FontWeight.w700,
+      ])
         GoogleFonts.inter(fontWeight: w),
       for (final w in [FontWeight.w500, FontWeight.w600, FontWeight.w700])
         GoogleFonts.spaceGrotesk(fontWeight: w),
       GoogleFonts.jetBrainsMono(),
     ]).timeout(const Duration(seconds: 2));
   } catch (_) {}
-
-  // Debug web (DDC) nạp thư viện lucide_icons (hàng nghìn icon) ở lần đọc
-  // non-const ĐẦU TIÊN. Nếu lần đó nằm sâu trong cây widget → Stack Overflow.
-  // Đọc 1 icon ở đây (stack còn nông) để thư viện được khởi tạo sẵn.
-  debugPrint('icons ready: ${LucideIcons.x.codePoint}');
-
-  await ThemeController.load();
-  await HolidayController.load();
-  await WorkShiftController.load();
-  runApp(const MyApp());
 }
 
 class MyApp extends StatelessWidget {

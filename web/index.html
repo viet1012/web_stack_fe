@@ -33,6 +33,18 @@
   <title>IT PRO</title>
   <link rel="manifest" href="manifest.json">
 
+  <!-- Tải sẵn font mà main.dart chờ trước runApp, SONG SONG với main.dart.js +
+       CanvasKit (không thì phải đợi main.dart.js chạy xong mới bắt đầu tải).
+       Đường dẫn/danh sách phải khớp main.dart (_bootFonts). -->
+  <link rel="preload" as="fetch" crossorigin href="assets/assets/google_fonts/Inter-Regular.ttf">
+  <link rel="preload" as="fetch" crossorigin href="assets/assets/google_fonts/Inter-Medium.ttf">
+  <link rel="preload" as="fetch" crossorigin href="assets/assets/google_fonts/Inter-SemiBold.ttf">
+  <link rel="preload" as="fetch" crossorigin href="assets/assets/google_fonts/Inter-Bold.ttf">
+  <link rel="preload" as="fetch" crossorigin href="assets/assets/google_fonts/SpaceGrotesk-Medium.ttf">
+  <link rel="preload" as="fetch" crossorigin href="assets/assets/google_fonts/SpaceGrotesk-SemiBold.ttf">
+  <link rel="preload" as="fetch" crossorigin href="assets/assets/google_fonts/SpaceGrotesk-Bold.ttf">
+  <link rel="preload" as="fetch" crossorigin href="assets/assets/google_fonts/JetBrainsMono-Regular.ttf">
+
   <!-- Màn hình chờ: hiện ngay khi mở / tải lại trang, ẩn khi Flutter vẽ xong khung đầu.
        Màu nền = DashColors.dark.bg / light.bg (lib/theme/dash_theme.dart). -->
   <style>
@@ -44,17 +56,35 @@
       display: flex; flex-direction: column; align-items: center; justify-content: center;
       background: var(--bg); color: var(--text);
       font: 14px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
-      transition: opacity .25s ease-out;
+      transition: opacity .32s cubic-bezier(.4, 0, .2, 1);
     }
+    /* Chỉ animate opacity/transform → chạy trên compositor, vẫn mượt khi luồng
+       chính đang bận dịch main.dart.js / dựng khung đầu. */
+    #splash .box { display: flex; flex-direction: column; align-items: center; transition: transform .32s cubic-bezier(.4, 0, .2, 1); animation: splash-in .3s ease-out; }
     #splash.done { opacity: 0; pointer-events: none; }
-    #splash img { width: 84px; height: 84px; animation: splash-pulse 1.8s ease-in-out infinite; }
+    #splash.done .box { transform: scale(1.06); }
+    #splash .logo { position: relative; width: 84px; height: 84px; }
+    #splash .logo::before {
+      content: ""; position: absolute; inset: -14px; border-radius: 50%;
+      background: radial-gradient(circle, rgba(59, 130, 246, .28), rgba(59, 130, 246, 0) 70%);
+      animation: splash-glow 2.4s ease-in-out infinite; will-change: transform, opacity;
+    }
+    #splash img { position: relative; width: 84px; height: 84px; animation: splash-pulse 2.4s ease-in-out infinite; will-change: transform; }
     #splash .name { margin: 16px 0 18px; font-size: 22px; font-weight: 700; letter-spacing: .5px; }
     #splash .name span { color: #3B82F6; }
-    #splash .bar { width: 132px; height: 3px; border-radius: 3px; background: var(--line); overflow: hidden; }
+    #splash .bar { position: relative; width: 148px; height: 3px; border-radius: 3px; background: var(--line); overflow: hidden; }
+    /* Tiến độ "ước lượng": chạy nhanh lúc đầu rồi chậm dần tới ~92%, khung đầu
+       vẽ xong thì chạy nốt tới 100% rồi mới mờ đi. */
     #splash .bar i {
-      display: block; width: 40%; height: 100%; border-radius: 3px;
+      position: absolute; inset: 0; border-radius: 3px; transform-origin: 0 50%;
       background: linear-gradient(90deg, #1D4ED8, #38BDF8);
-      animation: splash-slide 1.2s ease-in-out infinite;
+      animation: splash-fill 9s cubic-bezier(.08, .7, .25, 1) forwards; will-change: transform;
+    }
+    /* Vệt sáng chạy qua thanh. */
+    #splash .bar b {
+      position: absolute; top: 0; bottom: 0; width: 40px;
+      background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .55), transparent);
+      animation: splash-shine 1.3s ease-in-out infinite; will-change: transform;
     }
     /* Giữ chỗ sẵn → lúc hiện không đẩy logo. */
     #splash .slow { min-height: 64px; margin-top: 18px; text-align: center; color: var(--muted); visibility: hidden; }
@@ -63,11 +93,15 @@
       margin-top: 8px; padding: 6px 14px; border: 1px solid var(--line); border-radius: 8px;
       background: transparent; color: var(--text); font: inherit; cursor: pointer;
     }
-    @keyframes splash-pulse { 50% { transform: scale(1.05); } }
-    @keyframes splash-slide { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+    @keyframes splash-in { from { opacity: 0; } }
+    @keyframes splash-pulse { 50% { transform: scale(1.045); } }
+    @keyframes splash-glow { 0%, 100% { transform: scale(.85); opacity: .5; } 50% { transform: scale(1.1); opacity: 1; } }
+    @keyframes splash-fill { from { transform: scaleX(.04); } to { transform: scaleX(.92); } }
+    @keyframes splash-shine { from { transform: translateX(-40px); } to { transform: translateX(148px); } }
     @media (prefers-reduced-motion: reduce) {
-      #splash img, #splash .bar i { animation: none; }
-      #splash .bar i { width: 100%; }
+      #splash .box, #splash img, #splash .logo::before, #splash .bar b { animation: none; }
+      #splash .bar i { animation: none; transform: scaleX(.6); }
+      #splash.done .box { transform: none; }
     }
   </style>
   <script>
@@ -93,9 +127,11 @@
 </head>
 <body>
   <div id="splash" role="status" aria-label="Đang tải IT PRO">
-    <img src="icons/Icon-192.png?v=3" alt="" width="84" height="84">
-    <div class="name">IT <span>PRO</span></div>
-    <div class="bar"><i></i></div>
+    <div class="box">
+      <div class="logo"><img src="icons/Icon-192.png?v=3" alt="" width="84" height="84"></div>
+      <div class="name">IT <span>PRO</span></div>
+      <div class="bar"><i></i><b></b></div>
+    </div>
     <div class="slow">
       Tải lâu hơn bình thường…<br>
       <button type="button" onclick="location.reload()">Tải lại</button>
@@ -104,12 +140,24 @@
   <script>
     (function () {
       var splash = document.getElementById('splash');
+      var fill = splash.querySelector('.bar i');
       var late = setTimeout(function () { splash.classList.add('late'); }, 20000);
       // Flutter bắn sự kiện này sau khi vẽ khung đầu tiên.
       window.addEventListener('flutter-first-frame', function () {
         clearTimeout(late);
-        splash.classList.add('done');
-        setTimeout(function () { splash.remove(); }, 300);
+        // Giữ đúng vị trí thanh đang chạy rồi chạy nốt tới 100% (không giật về đầu).
+        fill.style.transform = getComputedStyle(fill).transform;
+        fill.style.animation = 'none';
+        void fill.offsetWidth;
+        fill.style.transition = 'transform .18s ease-out';
+        fill.style.transform = 'scaleX(1)';
+        // Đợi thêm 1 khung cho Flutter vẽ ổn định rồi mới mở màn.
+        requestAnimationFrame(function () {
+          setTimeout(function () {
+            splash.classList.add('done');
+            setTimeout(function () { splash.remove(); }, 360);
+          }, 140);
+        });
       }, { once: true });
     })();
   </script>
