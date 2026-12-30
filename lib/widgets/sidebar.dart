@@ -5,7 +5,8 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../theme/dash_theme.dart';
 import '../theme/responsive.dart';
 import 'team_art.dart' show DeptHealth;
-import '../holiday/holiday_props.dart' show HolidayRailProp, HolidaySidebarScene;
+import '../holiday/holiday_props.dart'
+    show HolidayRailProp, HolidaySidebarScene;
 
 const kAllDept = 'ALL';
 
@@ -336,16 +337,58 @@ class BrandLogo extends StatelessWidget {
       children: [
         const BrandMark(),
         const SizedBox(width: 10),
-        Text(
-          'IT PRO',
-          style: displayText(
-            size: 17,
-            weight: FontWeight.w700,
-            color: context.dash.text,
-            letterSpacing: .2,
-          ),
-        ),
+        const _BrandName(),
       ],
+    );
+  }
+}
+
+/// Chữ "IT PRO": IT màu chữ thường, PRO chuyển sắc nhẹ theo màu nhấn đang dùng
+/// (chủ đề màu / trang trí ngày lễ). Tĩnh, không animation.
+class _BrandName extends StatelessWidget {
+  const _BrandName();
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.dash;
+    // Nền sáng: màu nhấn nhạt (vàng, cam…) → đậm lại cho dễ đọc.
+    final base = !context.isDark && c.brand.computeLuminance() > .25
+        ? Color.lerp(c.brand, c.text, .38)!
+        : c.brand;
+    final colors = context.isDark
+        ? [Color.lerp(base, Colors.white, .5)!, base]
+        : [base, Color.lerp(base, c.text, .35)!];
+    Text word(String s, Color color) => Text(
+      s,
+      maxLines: 1,
+      style: displayText(
+        size: 19,
+        weight: FontWeight.w700,
+        color: color,
+        letterSpacing: .3,
+        height: 1.2,
+      ),
+    );
+
+    return Semantics(
+      label: 'IT PRO',
+      excludeSemantics: true,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          word('IT', c.text),
+          const SizedBox(width: 5),
+          ShaderMask(
+            blendMode: BlendMode.srcIn,
+            shaderCallback: (r) => LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: colors,
+            ).createShader(r),
+            child: word('PRO', Colors.white),
+          ),
+        ],
+      ),
     );
   }
 }

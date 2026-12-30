@@ -4,6 +4,11 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'holiday_kit.dart';
+import 'holiday_quality.dart';
+import 'kit_lang_que.dart';
+import 'kit_mua_lan.dart';
+import 'kit_pho_hoi.dart';
 import 'vn_lunar_calendar.dart';
 
 /// Kiểu hạt rơi / bay trên màn hình.
@@ -25,6 +30,9 @@ enum HolidayParticles {
 
   /// Cánh hoa hồng (8/3, 20/10).
   petals,
+
+  /// Cánh anh đào + vụn vàng (năm mới kiểu Nhật).
+  sakura,
 }
 
 /// Dây trang trí mảnh chạy dọc mép trên vùng nội dung.
@@ -32,8 +40,14 @@ enum HolidayGarland {
   /// Bóng đèn nhấp nháy (Noel, năm mới).
   bulbs,
 
-  /// Lồng đèn đỏ / cam mini (Tết, Trung thu).
+  /// Lồng đèn cam mini (Trung thu).
   lanterns,
+
+  /// Cành mai, đào kết hoa + lồng đèn (Tết).
+  blossoms,
+
+  /// Dây thừng shimenawa, giấy shide, hoa mơ, đèn chochin (kiểu Nhật).
+  shimenawa,
 
   /// Cờ đuôi nheo đỏ – vàng (lễ quốc gia).
   flags,
@@ -41,101 +55,208 @@ enum HolidayGarland {
   none,
 }
 
-/// Các ngày lễ Việt Nam (+ Noel) có giao diện riêng.
+/// Theme trang trí: màu, hạt rơi, dây trên mép, phong cảnh, vật ở sidebar.
 ///
-/// Thêm ngày lễ mới: thêm 1 giá trị ở đây + 1 nhánh trong
-/// [VnHolidayCalendar._match]. Màu / hạt / dây trang trí đọc từ enum này.
-enum VnHoliday {
-  tet(
-    label: 'Chúc Mừng Năm Mới',
-    greeting: 'An khang thịnh vượng, vạn sự như ý!',
-    primary: Color(0xFFE53935),
+/// Mỗi [VnHoliday] có danh sách theme riêng ([VnHoliday.themes]).
+enum HolidayTheme {
+  /// Mặt trời mọc đầu năm sau núi Phú Sĩ.
+  japan(
+    label: 'Bình minh',
+    primary: Color(0xFFDB5C8A),
+    secondary: Color(0xFFF2B8C6),
+    icon: LucideIcons.mountainSnow,
+    particles: HolidayParticles.sakura,
+    garland: HolidayGarland.shimenawa,
+  ),
+  maiDao(
+    label: 'Mai đào',
+    primary: Color(0xFFE0568F),
     secondary: Color(0xFFFFC940),
     icon: LucideIcons.flower2,
     particles: HolidayParticles.blossoms,
-    garland: HolidayGarland.lanterns,
+    garland: HolidayGarland.blossoms,
   ),
-  midAutumn(
-    label: 'Tết Trung Thu',
-    greeting: 'Trăng tròn đoàn viên, Trung thu an vui!',
-    primary: Color(0xFFFF8F00),
-    secondary: Color(0xFFFFD54F),
-    icon: LucideIcons.moonStar,
-    particles: HolidayParticles.lanterns,
-    garland: HolidayGarland.lanterns,
+  muaLan(
+    label: 'Múa lân',
+    primary: Color(0xFFE25A7D),
+    secondary: Color(0xFFFFB627),
+    icon: LucideIcons.drum,
+    kit: MuaLanKit(),
   ),
-  hungKings(
-    label: 'Giỗ Tổ Hùng Vương',
-    greeting: 'Uống nước nhớ nguồn — Giỗ Tổ Hùng Vương 10/3.',
-    primary: Color(0xFFE53935),
-    secondary: Color(0xFFFFD600),
-    icon: LucideIcons.landmark,
-    particles: HolidayParticles.stars,
-    garland: HolidayGarland.flags,
+  phoHoi(
+    label: 'Phố hội',
+    primary: Color(0xFFE07A1F),
+    secondary: Color(0xFFD6409F),
+    icon: LucideIcons.lampCeiling,
+    kit: PhoHoiKit(),
   ),
-  reunification(
-    label: 'Mừng 30/4 – 1/5',
-    greeting: 'Mừng ngày Thống nhất & Quốc tế Lao động!',
-    primary: Color(0xFFE53935),
-    secondary: Color(0xFFFFD600),
-    icon: LucideIcons.flag,
-    particles: HolidayParticles.stars,
-    garland: HolidayGarland.flags,
+  langQue(
+    label: 'Làng quê',
+    primary: Color(0xFF3F9142),
+    secondary: Color(0xFFF2A65A),
+    icon: LucideIcons.wheat,
+    kit: LangQueKit(),
   ),
-  nationalDay(
-    label: 'Quốc Khánh 2/9',
-    greeting: 'Mừng Quốc khánh nước CHXHCN Việt Nam!',
-    primary: Color(0xFFE53935),
-    secondary: Color(0xFFFFD600),
-    icon: LucideIcons.flag,
-    particles: HolidayParticles.stars,
-    garland: HolidayGarland.flags,
-  ),
-  womensDay(
-    label: 'Quốc tế Phụ nữ 8/3',
-    greeting: 'Chúc chị em luôn rạng rỡ và hạnh phúc!',
-    primary: Color(0xFFEC407A),
-    secondary: Color(0xFFF8BBD0),
-    icon: LucideIcons.flower,
-    particles: HolidayParticles.petals,
-    garland: HolidayGarland.none,
-  ),
-  vnWomensDay(
-    label: 'Phụ nữ Việt Nam 20/10',
-    greeting: 'Chúc chị em ngày 20/10 thật nhiều niềm vui!',
-    primary: Color(0xFFEC407A),
-    secondary: Color(0xFFF8BBD0),
-    icon: LucideIcons.flower,
-    particles: HolidayParticles.petals,
-    garland: HolidayGarland.none,
-  ),
-  newYear(
-    label: 'Happy New Year',
-    greeting: 'Chúc mừng năm mới — một năm thật nhiều thành công!',
+  fireworks(
+    label: 'Pháo hoa',
     primary: Color(0xFFFFB300),
     secondary: Color(0xFF38BDF8),
     icon: LucideIcons.partyPopper,
     particles: HolidayParticles.confetti,
     garland: HolidayGarland.bulbs,
   ),
+  midAutumn(
+    label: 'Trung thu',
+    primary: Color(0xFFFF8F00),
+    secondary: Color(0xFFFFD54F),
+    icon: LucideIcons.moonStar,
+    particles: HolidayParticles.lanterns,
+    garland: HolidayGarland.lanterns,
+  ),
+  national(
+    label: 'Quốc lễ',
+    primary: Color(0xFFF2A81D),
+    secondary: Color(0xFFF0718F),
+    icon: LucideIcons.flag,
+    particles: HolidayParticles.stars,
+    garland: HolidayGarland.flags,
+  ),
+  roses(
+    label: 'Hoa hồng',
+    primary: Color(0xFFEC407A),
+    secondary: Color(0xFFF8BBD0),
+    icon: LucideIcons.flower,
+    particles: HolidayParticles.petals,
+    garland: HolidayGarland.none,
+  ),
   christmas(
-    label: 'Merry Christmas',
-    greeting: 'Giáng sinh an lành và ấm áp!',
-    primary: Color(0xFFE53935),
-    secondary: Color(0xFF43A047),
+    label: 'Giáng sinh',
+    primary: Color(0xFF2E9E63),
+    secondary: Color(0xFFF0718F),
     icon: LucideIcons.snowflake,
     particles: HolidayParticles.snow,
     garland: HolidayGarland.bulbs,
   );
 
-  const VnHoliday({
+  const HolidayTheme({
     required this.label,
-    required this.greeting,
     required this.primary,
     required this.secondary,
     required this.icon,
-    required this.particles,
-    required this.garland,
+    this.particles,
+    this.garland = HolidayGarland.none,
+    this.kit,
+  }) : assert((particles == null) != (kit == null));
+
+  final String label;
+
+  /// Màu giao diện của theme (chip, thẻ sidebar, viền khung, quầng sáng), không
+  /// phải màu hình vẽ. Tránh đỏ: dễ nhầm với báo lỗi / offline → dùng hồng.
+  final Color primary;
+  final Color secondary;
+  final IconData icon;
+  final HolidayParticles? particles;
+  final HolidayGarland garland;
+
+  /// Hình vẽ nằm trong file riêng → không dùng [particles], [garland].
+  final HolidayKit? kit;
+
+  /// Màu nhấn đủ tương phản trên nền sáng / tối.
+  Color accent(bool dark) =>
+      dark ? Color.lerp(primary, Colors.white, .28)! : primary;
+
+  /// Tên theme không phân biệt hoa thường; không khớp → null.
+  static HolidayTheme? parse(String? raw) {
+    final key = raw?.trim().toLowerCase();
+    for (final t in values) {
+      if (t.name.toLowerCase() == key) return t;
+    }
+    return null;
+  }
+}
+
+/// Thứ đang hiện trên trang: dịp lễ (chữ) + theme (hình).
+@immutable
+class HolidayScene {
+  final VnHoliday occasion;
+  final HolidayTheme theme;
+  const HolidayScene(this.occasion, this.theme);
+
+  String get label => occasion.chipLabel();
+
+  String get greeting => theme == HolidayTheme.japan
+      ? 'Akemashite omedetou! Chúc năm mới bình an, may mắn.'
+      : occasion.greeting;
+}
+
+/// Các ngày lễ Việt Nam (+ Noel) có giao diện riêng.
+///
+/// Thêm ngày lễ mới: thêm 1 giá trị ở đây + 1 nhánh trong
+/// [VnHolidayCalendar._match]. Hình ảnh lấy từ [themes].
+enum VnHoliday {
+  tet(
+    label: 'Chúc Mừng Năm Mới',
+    greeting: 'An khang thịnh vượng, vạn sự như ý!',
+    themes: [
+      HolidayTheme.maiDao,
+      HolidayTheme.muaLan,
+      HolidayTheme.phoHoi,
+      HolidayTheme.langQue,
+      HolidayTheme.japan,
+    ],
+  ),
+  midAutumn(
+    label: 'Tết Trung Thu',
+    greeting: 'Trăng tròn đoàn viên, Trung thu an vui!',
+    themes: [HolidayTheme.midAutumn],
+  ),
+  hungKings(
+    label: 'Giỗ Tổ Hùng Vương',
+    greeting: 'Uống nước nhớ nguồn — Giỗ Tổ Hùng Vương 10/3.',
+    themes: [HolidayTheme.national],
+  ),
+  reunification(
+    label: 'Mừng 30/4 – 1/5',
+    greeting: 'Mừng ngày Thống nhất & Quốc tế Lao động!',
+    themes: [HolidayTheme.national],
+  ),
+  nationalDay(
+    label: 'Quốc Khánh 2/9',
+    greeting: 'Mừng Quốc khánh nước CHXHCN Việt Nam!',
+    themes: [HolidayTheme.national],
+  ),
+  womensDay(
+    label: 'Quốc tế Phụ nữ 8/3',
+    greeting: 'Chúc chị em luôn rạng rỡ và hạnh phúc!',
+    themes: [HolidayTheme.roses],
+  ),
+  vnWomensDay(
+    label: 'Phụ nữ Việt Nam 20/10',
+    greeting: 'Chúc chị em ngày 20/10 thật nhiều niềm vui!',
+    themes: [HolidayTheme.roses],
+  ),
+  newYear(
+    label: 'Happy New Year',
+    greeting: 'Chúc mừng năm mới — một năm thật nhiều thành công!',
+    themes: [
+      HolidayTheme.japan,
+      HolidayTheme.fireworks,
+      HolidayTheme.maiDao,
+      HolidayTheme.muaLan,
+      HolidayTheme.phoHoi,
+      HolidayTheme.langQue,
+    ],
+  ),
+  christmas(
+    label: 'Merry Christmas',
+    greeting: 'Giáng sinh an lành và ấm áp!',
+    themes: [HolidayTheme.christmas],
+  );
+
+  const VnHoliday({
+    required this.label,
+    required this.greeting,
+    required this.themes,
   });
 
   /// Nhãn ngắn trên chip header.
@@ -144,11 +265,8 @@ enum VnHoliday {
   /// Lời chúc (tooltip của chip).
   final String greeting;
 
-  final Color primary;
-  final Color secondary;
-  final IconData icon;
-  final HolidayParticles particles;
-  final HolidayGarland garland;
+  /// Các theme chọn được trong dịp này; đầu tiên = mặc định.
+  final List<HolidayTheme> themes;
 
   /// Nhãn hiển thị: Tết → "Tết Đinh Mùi" (Tết 2027), còn lại [label].
   String chipLabel([DateTime? now]) => this == VnHoliday.tet
@@ -168,6 +286,9 @@ enum VnHoliday {
   }
 }
 
+/// 1 lần diễn ra của ngày lễ (gồm cả 2 đầu).
+typedef HolidayPeriod = ({VnHoliday holiday, DateTime from, DateTime to});
+
 /// Chọn ngày lễ đang diễn ra theo lịch (dương + âm).
 ///
 /// Cửa sổ hiển thị (gồm cả 2 đầu):
@@ -182,7 +303,8 @@ enum VnHoliday {
 /// Trùng nhau thì ưu tiên theo thứ tự trong [VnHoliday] (Tết trước).
 ///
 /// Xem trước 1 ngày lễ bất kỳ (không cần đổi giờ máy):
-/// - Web: thêm `?holiday=tet` vào URL (`?holiday=off` để tắt).
+/// - Web: thêm `?holiday=tet` vào URL (`?holiday=off` để tắt); chọn theme:
+///   `&style=japan` (tên trong [HolidayTheme], phải thuộc dịp đó).
 /// - Build: `--dart-define=HOLIDAY=midAutumn`.
 abstract final class VnHolidayCalendar {
   /// Giá trị override "tắt trang trí".
@@ -237,6 +359,42 @@ abstract final class VnHolidayCalendar {
     return inTet ? lunar.year : lunar.year + 1;
   }
 
+  /// Năm mới in trên vật trang trí (tháng 12 = năm sau).
+  static int newYearOf(DateTime now) =>
+      now.month == 12 ? now.year + 1 : now.year;
+
+  /// Khoảng ngày của [h] đang diễn ra hoặc sắp tới, tính từ [now].
+  static HolidayPeriod? periodOf(VnHoliday h, DateTime now) =>
+      _scan(now, 0, (x) => x == h);
+
+  /// Dịp lễ kế tiếp sau ngày [day] (khác dịp của chính ngày đó).
+  static HolidayPeriod? after(DateTime day) {
+    final current = holidayOn(DateTime(day.year, day.month, day.day));
+    return _scan(day, 1, (x) => x != current);
+  }
+
+  static HolidayPeriod? _scan(
+    DateTime base,
+    int first,
+    bool Function(VnHoliday) test,
+  ) {
+    DateTime at(int i) => DateTime(base.year, base.month, base.day + i);
+    // Năm âm lịch nhuận dài 384 ngày.
+    for (var i = first; i <= 390; i++) {
+      final h = holidayOn(at(i));
+      if (h == null || !test(h)) continue;
+      var from = i, to = i;
+      while (holidayOn(at(from - 1)) == h) {
+        from--;
+      }
+      while (holidayOn(at(to + 1)) == h) {
+        to++;
+      }
+      return (holiday: h, from: at(from), to: at(to));
+    }
+    return null;
+  }
+
   static bool _inSolar(DateTime d, (int, int) from, (int, int) to) {
     final v = d.month * 100 + d.day;
     final a = from.$1 * 100 + from.$2;
@@ -247,8 +405,10 @@ abstract final class VnHolidayCalendar {
 
   static bool _match(VnHoliday h, DateTime d, LunarDate l) => switch (h) {
     VnHoliday.tet =>
-      !l.leap && ((l.month == 12 && l.day >= 23) || (l.month == 1 && l.day <= 10)),
-    VnHoliday.midAutumn => !l.leap && l.month == 8 && l.day >= 10 && l.day <= 15,
+      !l.leap &&
+          ((l.month == 12 && l.day >= 23) || (l.month == 1 && l.day <= 10)),
+    VnHoliday.midAutumn =>
+      !l.leap && l.month == 8 && l.day >= 10 && l.day <= 15,
     VnHoliday.hungKings => !l.leap && l.month == 3 && l.day >= 9 && l.day <= 10,
     VnHoliday.reunification => _inSolar(d, (4, 28), (5, 1)),
     VnHoliday.nationalDay => _inSolar(d, (8, 31), (9, 2)),
@@ -268,31 +428,92 @@ class _Off {
 /// - [holiday]: ngày lễ hiện tại, tự kiểm tra lại mỗi 5 phút (qua nửa đêm
 ///   khi tab vẫn mở → đổi giao diện mà không cần reload).
 /// - [effects]: người dùng bật / tắt hiệu ứng (lưu SharedPreferences).
+/// - [picks]: theme người dùng chọn, nhớ riêng từng dịp lễ. Dịp chưa chọn →
+///   theme đầu tiên của dịp đó.
 abstract final class HolidayController {
   static final ValueNotifier<VnHoliday?> holiday = ValueNotifier(
     VnHolidayCalendar.current(),
   );
   static final ValueNotifier<bool> effects = ValueNotifier(true);
+  static final ValueNotifier<Map<VnHoliday, HolidayTheme>> picks =
+      ValueNotifier(const {});
 
-  static const _prefKey = 'holiday_effects_off';
-  static Timer? _timer;
+  /// Báo khi bất kỳ thứ gì ở trên đổi.
+  static final Listenable changes = Listenable.merge([
+    holiday,
+    effects,
+    picks,
+    HolidayQuality.motion,
+    HolidayQuality.auto,
+  ]);
 
-  static Future<void> load() async {
-    try {
-      final p = await SharedPreferences.getInstance();
-      effects.value = !(p.getBool(_prefKey) ?? false);
-    } catch (_) {}
-    _timer ??= Timer.periodic(
-      const Duration(minutes: 5),
-      (_) => holiday.value = VnHolidayCalendar.current(),
+  /// null = ngày thường.
+  static HolidayScene? get scene {
+    final h = holiday.value;
+    if (h == null) return null;
+    final wanted = picks.value[h] ?? _urlTheme;
+    return HolidayScene(
+      h,
+      h.themes.contains(wanted) ? wanted! : h.themes.first,
     );
   }
 
-  static Future<void> toggleEffects() async {
-    effects.value = !effects.value;
+  /// [scene] khi đang bật hiệu ứng, ngược lại null.
+  static HolidayScene? get activeScene => effects.value ? scene : null;
+
+  static final HolidayTheme? _urlTheme = () {
+    try {
+      return HolidayTheme.parse(Uri.base.queryParameters['style']);
+    } catch (_) {
+      return null;
+    }
+  }();
+
+  static const _prefKey = 'holiday_effects_off';
+  static String _pickKey(VnHoliday h) => 'holiday_theme.${h.name}';
+  static Timer? _timer;
+
+  static Future<void> load() async {
+    SharedPreferences? p;
+    try {
+      p = await SharedPreferences.getInstance();
+      effects.value = !(p.getBool(_prefKey) ?? false);
+      // URL có `style` (xem trước) → bỏ qua theme đã lưu.
+      picks.value = {
+        if (_urlTheme == null)
+          for (final h in VnHoliday.values)
+            h: ?HolidayTheme.parse(p.getString(_pickKey(h))),
+      };
+    } catch (_) {}
+    HolidayQuality.load(p);
+    if (_timer != null) return;
+    changes.addListener(HolidayQuality.settle);
+    _timer = Timer.periodic(const Duration(minutes: 5), (_) {
+      holiday.value = VnHolidayCalendar.current();
+      HolidayQuality.onNewDay();
+    });
+  }
+
+  static Future<void> toggleEffects() => setEffects(!effects.value);
+
+  static Future<void> setEffects(bool on) async {
+    if (effects.value == on) return;
+    effects.value = on;
     try {
       final p = await SharedPreferences.getInstance();
-      await p.setBool(_prefKey, !effects.value);
+      await p.setBool(_prefKey, !on);
+    } catch (_) {}
+  }
+
+  /// Chọn theme cho dịp lễ hiện tại (đang tắt hiệu ứng → bật lại).
+  static Future<void> setTheme(HolidayTheme theme) async {
+    final h = holiday.value;
+    if (h == null) return;
+    picks.value = {...picks.value, h: theme};
+    await setEffects(true);
+    try {
+      final p = await SharedPreferences.getInstance();
+      await p.setString(_pickKey(h), theme.name);
     } catch (_) {}
   }
 }

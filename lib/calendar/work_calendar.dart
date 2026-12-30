@@ -118,6 +118,24 @@ class WorkYear {
     return out;
   }
 
+  /// Số ngày nghỉ còn lại tính từ [today] (kể cả hôm nay, không tính nghỉ
+  /// hằng tuần).
+  int remaining(WorkShift s, DateTime today) {
+    var n = 0;
+    for (final e in items) {
+      if (e.kind(s) == DayKind.weekly) continue;
+      n += (daysBetween(today, e.to) + 1).clamp(0, e.days);
+    }
+    return n;
+  }
+
+  /// Tổng số ngày trong năm (365 / 366).
+  int get length => daysBetween(DateTime(year), DateTime(year + 1));
+
+  /// Số ngày đã qua, không tính [today] (trước năm = 0, sau năm = [length]).
+  int elapsed(DateTime today) =>
+      daysBetween(DateTime(year), today).clamp(0, length);
+
   late final List<WorkBreak> breaks = () {
     final groups = <List<DayOff>>[];
     for (final e in items) {
@@ -140,6 +158,14 @@ abstract final class WorkCalendar {
   /// Lịch của năm [now]; chưa có → năm gần nhất sắp tới, hoặc năm cuối cùng.
   static WorkYear yearFor(DateTime now) =>
       years.firstWhere((y) => y.year >= now.year, orElse: () => years.last);
+
+  /// Lịch đúng năm [year]; null = chưa nhập.
+  static WorkYear? of(int year) {
+    for (final y in years) {
+      if (y.year == year) return y;
+    }
+    return null;
+  }
 
   /// null = đã qua hết các kỳ nghỉ trong lịch hiện có.
   static NextBreak? next(DateTime now) {

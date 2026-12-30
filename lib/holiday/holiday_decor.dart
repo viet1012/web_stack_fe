@@ -1,10 +1,16 @@
+import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
 import '../theme/dash_theme.dart';
 import '../theme/responsive.dart';
+import 'holiday_art.dart';
+import 'holiday_clock.dart';
+import 'holiday_kit.dart';
 import 'holiday_props.dart';
+import 'holiday_quality.dart';
 import 'vn_holiday.dart';
 
 export 'holiday_props.dart' show HolidayPropView, HolidaySidebarScene;
@@ -16,7 +22,7 @@ export 'holiday_props.dart' show HolidayPropView, HolidaySidebarScene;
 /// Chip lời chúc ngày lễ cạnh tiêu đề. Ngày thường → không chiếm chỗ.
 ///
 /// Bấm chip để bật / tắt hiệu ứng (hạt rơi, dây trang trí); lựa chọn được
-/// nhớ trên trình duyệt. Có vệt sáng lướt qua rất nhẹ mỗi ~7 s.
+/// nhớ trên trình duyệt. Có vệt sáng lướt qua rất nhẹ mỗi 8 s.
 class HolidayBadge extends StatefulWidget {
   /// Màn rất hẹp: chỉ hiện icon.
   final bool compact;
@@ -31,8 +37,12 @@ class _HolidayBadgeState extends State<HolidayBadge>
     with SingleTickerProviderStateMixin {
   late final AnimationController _shine = AnimationController(
     vsync: this,
-    duration: const Duration(seconds: 7),
+    duration: const Duration(milliseconds: 1100),
   );
+
+  /// Chỉ chạy ~1 s mỗi 8 s (controller lặp liên tục sẽ bắt cả trang vẽ lại
+  /// 60 lần/giây kể cả lúc vệt sáng đứng yên).
+  Timer? _shineTimer;
   bool _hover = false;
 
   @override
@@ -42,12 +52,19 @@ class _HolidayBadgeState extends State<HolidayBadge>
   }
 
   void _syncShine() {
-    final run = HolidayController.holiday.value != null &&
-        HolidayController.effects.value &&
-        !MediaQuery.disableAnimationsOf(context);
-    if (run && !_shine.isAnimating) {
-      _shine.repeat();
-    } else if (!run && _shine.isAnimating) {
+    final run =
+        HolidayController.activeScene != null &&
+        HolidayQuality.motion.value == HolidayMotion.full &&
+        !Motion.reduced(context) &&
+        (ModalRoute.isCurrentOf(context) ?? true);
+    if (run) {
+      _shineTimer ??= Timer.periodic(
+        const Duration(seconds: 8),
+        (_) => _shine.forward(from: 0),
+      );
+    } else {
+      _shineTimer?.cancel();
+      _shineTimer = null;
       _shine
         ..stop()
         ..value = 0;
@@ -56,6 +73,7 @@ class _HolidayBadgeState extends State<HolidayBadge>
 
   @override
   void dispose() {
+    _shineTimer?.cancel();
     _shine.dispose();
     super.dispose();
   }
@@ -63,22 +81,20 @@ class _HolidayBadgeState extends State<HolidayBadge>
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: Listenable.merge([
-        HolidayController.holiday,
-        HolidayController.effects,
-      ]),
+      listenable: HolidayController.changes,
       builder: (context, _) {
-        final h = HolidayController.holiday.value;
-        if (h == null) return const SizedBox.shrink();
-        // Bật / tắt hiệu ứng → chạy / dừng vệt sáng (sau frame, không
-        // đổi state giữa lúc build).
+        final h = HolidayController.scene;
+        // Bật / tắt hiệu ứng, hết ngày lễ → chạy / dừng vệt sáng (sau frame,
+        // không đổi state giữa lúc build).
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) _syncShine();
         });
+        if (h == null) return const SizedBox.shrink();
+        final theme = h.theme;
         final on = HolidayController.effects.value;
         final c = context.dash;
         final dark = context.isDark;
-        final accent = dark ? Color.lerp(h.primary, Colors.white, .28)! : h.primary;
+        final accent = theme.accent(dark);
         final a = (on ? 1.0 : .55) * (_hover ? 1.35 : 1);
 
         final pill = AnimatedContainer(
@@ -89,8 +105,8 @@ class _HolidayBadgeState extends State<HolidayBadge>
             borderRadius: BorderRadius.circular(13),
             gradient: LinearGradient(
               colors: [
-                h.primary.withValues(alpha: (dark ? .20 : .11) * a),
-                h.secondary.withValues(alpha: (dark ? .14 : .13) * a),
+                theme.primary.withValues(alpha: (dark ? .20 : .11) * a),
+                theme.secondary.withValues(alpha: (dark ? .14 : .13) * a),
               ],
             ),
             border: Border.all(
@@ -100,16 +116,12 @@ class _HolidayBadgeState extends State<HolidayBadge>
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(
-                h.icon,
-                size: 13.5,
-                color: on ? accent : c.muted,
-              ),
+              Icon(theme.icon, size: 13.5, color: on ? accent : c.muted),
               if (!widget.compact) ...[
                 const SizedBox(width: 6),
                 Flexible(
                   child: Text(
-                    h.chipLabel(),
+                    h.label,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: displayText(
@@ -146,7 +158,7 @@ class _HolidayBadgeState extends State<HolidayBadge>
   }
 }
 
-/// Vệt sáng xiên lướt qua chip trong ~15% đầu chu kỳ, còn lại đứng yên.
+/// Vệt sáng xiên lướt qua chip.
 class _ShinePainter extends CustomPainter {
   final Animation<double> t;
   final bool on;
@@ -155,9 +167,12 @@ class _ShinePainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     if (!on) return;
-    final f = t.value / .15;
+    final f = t.value;
     if (f <= 0 || f >= 1) return;
-    final rr = RRect.fromRectAndRadius(Offset.zero & size, Radius.circular(size.height / 2));
+    final rr = RRect.fromRectAndRadius(
+      Offset.zero & size,
+      Radius.circular(size.height / 2),
+    );
     canvas.save();
     canvas.clipRRect(rr);
     final x = -30 + (size.width + 60) * Curves.easeInOut.transform(f);
@@ -187,11 +202,16 @@ class _ShinePainter extends CustomPainter {
 // ============================================================
 
 /// Bọc nội dung trang bằng 2 lớp trang trí ngày lễ:
-/// - **Phía sau**: quầng màu ngày lễ rất nhạt ở mép trên + trăng rằm
-///   (Trung thu) / pháo hoa (năm mới) → chỉ lộ ra ở khoảng trống, không đè
+/// - **Phía sau**: quầng màu rất nhạt ở mép trên + phong cảnh (cành mai đào /
+///   núi Phú Sĩ / trăng rằm / pháo hoa) → chỉ lộ ra ở khoảng trống, không đè
 ///   lên card.
 /// - **Phía trước**: dây trang trí mảnh ở mép trên + hạt rơi thưa, mờ dần
 ///   khi xuống dưới → không cản việc đọc lưới card.
+///
+/// Hiệu năng: phong cảnh và hạt là ảnh vẽ sẵn (`holiday_art.dart`), cả lớp
+/// trước chỉ 1–2 lệnh vẽ / khung, 30 khung/giây, dừng khi có dialog che.
+///
+/// Máy không theo kịp → `HolidayQuality` tự giảm nhịp rồi cho đứng yên.
 ///
 /// Không nhận thao tác chuột. Ngày thường / người dùng tắt hiệu ứng → chỉ
 /// trả về [child]. Hệ điều hành bật "giảm chuyển động" → khung tĩnh.
@@ -203,110 +223,74 @@ class HolidayLayers extends StatelessWidget {
   /// [HolidaySidebarScene], sidebar thu gọn có `HolidayRailProp`.
   final bool cornerProp;
 
-  const HolidayLayers({super.key, required this.child, this.cornerProp = false});
+  const HolidayLayers({
+    super.key,
+    required this.child,
+    this.cornerProp = false,
+  });
 
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: Listenable.merge([
-        HolidayController.holiday,
-        HolidayController.effects,
-      ]),
+      listenable: HolidayController.changes,
       child: child,
       builder: (context, child) {
-        final h = HolidayController.holiday.value;
-        if (h == null || !HolidayController.effects.value) return child!;
-        return _HolidayStage(holiday: h, cornerProp: cornerProp, child: child!);
+        final theme = HolidayController.activeScene?.theme;
+        if (theme == null) return child!;
+        final dark = context.isDark;
+        final still = Motion.reduced(context) || HolidayQuality.still;
+        final run = !still && (ModalRoute.isCurrentOf(context) ?? true);
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            IgnorePointer(
+              child: RepaintBoundary(
+                child: CustomPaint(
+                  painter: _BackdropPainter(theme: theme, dark: dark),
+                ),
+              ),
+            ),
+            if (!still && theme == HolidayTheme.fireworks)
+              IgnorePointer(
+                child: RepaintBoundary(
+                  child: CustomPaint(
+                    painter: _FireworksPainter(dark: dark, run: run),
+                  ),
+                ),
+              ),
+            child!,
+            IgnorePointer(
+              child: RepaintBoundary(
+                child: CustomPaint(
+                  painter: switch (theme.kit) {
+                    null => _FrontPainter(
+                      theme: theme,
+                      dark: dark,
+                      still: still,
+                      run: run,
+                    ),
+                    final kit => _KitFrontPainter(
+                      kit: kit,
+                      dark: dark,
+                      still: still,
+                      run: run,
+                    ),
+                  },
+                ),
+              ),
+            ),
+            if (cornerProp)
+              Positioned(
+                right: 14,
+                bottom: 8,
+                child: HolidayPropView(
+                  theme: theme,
+                  height: Bp.isTiny(context) ? 72 : 92,
+                ),
+              ),
+          ],
+        );
       },
-    );
-  }
-}
-
-class _HolidayStage extends StatefulWidget {
-  final VnHoliday holiday;
-  final bool cornerProp;
-  final Widget child;
-  const _HolidayStage({
-    required this.holiday,
-    required this.cornerProp,
-    required this.child,
-  });
-
-  @override
-  State<_HolidayStage> createState() => _HolidayStageState();
-}
-
-class _HolidayStageState extends State<_HolidayStage>
-    with SingleTickerProviderStateMixin {
-  /// 1 vòng lặp; mọi nhịp là số nguyên vòng / chu kỳ → lặp liền mạch.
-  late final AnimationController _ctrl = AnimationController(
-    vsync: this,
-    duration: const Duration(seconds: 30),
-  );
-
-  bool _live = false;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final live = !MediaQuery.disableAnimationsOf(context);
-    _live = live;
-    if (live) {
-      if (!_ctrl.isAnimating) _ctrl.repeat();
-    } else if (_ctrl.isAnimating || _ctrl.value != .37) {
-      _ctrl
-        ..stop()
-        ..value = .37;
-    }
-  }
-
-  @override
-  void dispose() {
-    _ctrl.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final dark = context.isDark;
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        IgnorePointer(
-          child: RepaintBoundary(
-            child: CustomPaint(
-              painter: _BackdropPainter(
-                holiday: widget.holiday,
-                progress: _ctrl,
-                live: _live,
-                dark: dark,
-              ),
-            ),
-          ),
-        ),
-        widget.child,
-        IgnorePointer(
-          child: RepaintBoundary(
-            child: CustomPaint(
-              painter: _FrontPainter(
-                holiday: widget.holiday,
-                progress: _ctrl,
-                live: _live,
-                dark: dark,
-              ),
-            ),
-          ),
-        ),
-        if (widget.cornerProp)
-          Positioned(
-            right: 14,
-            bottom: 8,
-            child: HolidayPropView(
-              holiday: widget.holiday,
-              height: Bp.isTiny(context) ? 72 : 92,
-            ),
-          ),
-      ],
     );
   }
 }
@@ -315,17 +299,16 @@ class _HolidayStageState extends State<_HolidayStage>
 // helpers
 // ============================================================
 
-double _hash(int a, [int b = 0]) =>
-    math.Random((a * 7919 + b * 104729 + 17) & 0x3FFFFFFF).nextDouble();
+/// Số ngẫu nhiên 0..1 cố định theo (a, b).
+double _hash(int a, [int b = 0]) {
+  final s = math.sin(a * 127.1 + (b % 10007) * 311.7 + 17.3) * 43758.5453;
+  return s - s.floorToDouble();
+}
 
 double _smooth(double e0, double e1, double x) {
   final k = ((x - e0) / (e1 - e0)).clamp(0.0, 1.0);
   return k * k * (3 - 2 * k);
 }
-
-Paint _blur(Color color, double sigma) => Paint()
-  ..color = color
-  ..maskFilter = MaskFilter.blur(BlurStyle.normal, sigma);
 
 Path _starPath(Offset c, double outer, double inner, [double rot = 0]) {
   final p = Path();
@@ -338,97 +321,237 @@ Path _starPath(Offset c, double outer, double inner, [double rot = 0]) {
   return p..close();
 }
 
-/// Giây "đồng hồ" cho hiệu ứng: thời gian thật khi chạy, giả lập khi tĩnh.
-double _seconds(Animation<double> progress, bool live) =>
-    live ? DateTime.now().millisecondsSinceEpoch / 1000.0 : progress.value * 30;
-
 // ============================================================
-// BACKDROP (sau nội dung)
+// BACKDROP (sau nội dung, tĩnh)
 // ============================================================
 
 class _BackdropPainter extends CustomPainter {
-  final VnHoliday holiday;
-  final Animation<double> progress;
-  final bool live;
+  final HolidayTheme theme;
   final bool dark;
 
-  _BackdropPainter({
-    required this.holiday,
-    required this.progress,
-    required this.live,
-    required this.dark,
-  }) : super(repaint: holiday == VnHoliday.midAutumn || holiday == VnHoliday.newYear ? progress : null);
+  const _BackdropPainter({required this.theme, required this.dark});
 
   @override
   void paint(Canvas canvas, Size size) {
     if (size.isEmpty) return;
     _glow(canvas, size);
-    final t = _seconds(progress, live);
-    switch (holiday) {
-      case VnHoliday.midAutumn:
-        _moon(canvas, size, t);
-      case VnHoliday.newYear:
-        if (live) _fireworks(canvas, size, t);
-      default:
-        break;
+    if (theme.kit case final kit?) {
+      _kit(canvas, size, kit);
+    } else if (theme == HolidayTheme.japan) {
+      _japan(canvas, size);
+    } else if (theme == HolidayTheme.maiDao) {
+      _maiDao(canvas, size);
+    } else if (theme == HolidayTheme.midAutumn) {
+      final k = dark ? 1.0 : .8;
+      stamp(
+        canvas,
+        bake('moon', const Size(240, 240), bakeScale(), _moon),
+        Rect.fromCenter(
+          center: Offset(size.width - math.min(120.0, size.width * .18), 104),
+          width: 240,
+          height: 240,
+        ),
+        opacity: k,
+        scale: bakeScale(),
+      );
     }
   }
 
-  /// Quầng màu ngày lễ ở mép trên (2 vệt chéo, rất nhạt).
+  /// Quầng màu ngày lễ ở mép trên (2 vệt, rất nhạt). Chỉ tô đúng vùng nhìn
+  /// thấy, không tô cả dải ngang.
   void _glow(Canvas canvas, Size size) {
-    final h = math.min(size.height, 340.0);
-    final band = Rect.fromLTWH(0, 0, size.width, h);
     final k = dark ? 1.0 : .75;
-    canvas.drawRect(
-      band,
-      Paint()
-        ..shader = RadialGradient(
-          center: const Alignment(.55, -1.25),
-          radius: 1.1,
-          colors: [
-            holiday.primary.withValues(alpha: .10 * k),
-            holiday.primary.withValues(alpha: 0),
-          ],
-        ).createShader(band),
+    for (final (x, y, r, color) in [
+      (.775, -42.0, 374.0, theme.primary.withValues(alpha: .10 * k)),
+      (.15, -51.0, 306.0, theme.secondary.withValues(alpha: .09 * k)),
+    ]) {
+      final disk = Rect.fromCircle(
+        center: Offset(size.width * x, y),
+        radius: r,
+      );
+      canvas.drawRect(
+        disk.intersect(Offset.zero & size),
+        Paint()
+          ..shader = RadialGradient(
+            colors: [color, color.withValues(alpha: 0)],
+          ).createShader(disk),
+      );
+    }
+  }
+
+  /// Phú Sĩ + sóng seigaiha ở chân trang, cành mơ vươn lên từ góc phải dưới.
+  void _japan(Canvas c, Size size) {
+    final tone = dark ? 'd' : 'l';
+    final fw = math.min(fujiSize.width, size.width * .92);
+    final fh = fw * fujiSize.height / fujiSize.width;
+    stamp(
+      c,
+      bake(
+        'fuji.$tone',
+        fujiSize,
+        bakeScale(),
+        (c) => paintFuji(c, dark: dark),
+      ),
+      Rect.fromLTWH(size.width * .04, size.height - fh - 26, fw, fh),
+      opacity: dark ? .72 : .80,
+      scale: bakeScale(),
     );
-    canvas.drawRect(
-      band,
+
+    _strip(
+      c,
+      size,
+      'seigaiha.$tone',
+      seigaihaSize,
+      (c) => paintSeigaiha(c, dark: dark),
+    );
+
+    _branch(c, size, 'ume', right: true, (c) {
+      paintBranch(
+        c,
+        from: const Offset(456, 300),
+        angle: -math.pi * .87,
+        length: 400,
+        width: 9,
+        seed: 26,
+        bloom: Bloom.ume,
+        accent: Bloom.sakura,
+        bloomSize: 13,
+        droop: .3,
+        bark: const Color(0xFF3F2E2B),
+      );
+    });
+  }
+
+  /// Tranh + dải hoạ tiết của 1 bộ hình riêng.
+  void _kit(Canvas c, Size size, HolidayKit kit) {
+    final tone = dark ? 'd' : 'l';
+    void scenes({required bool front}) {
+      for (final s in kit.scenes) {
+        if (s.front != front) continue;
+        final w = math.min(s.size.width, size.width * s.maxWidth);
+        final h = w * s.size.height / s.size.width;
+        stamp(
+          c,
+          bake(
+            '${kit.id}.${s.name}.$tone',
+            s.size,
+            bakeScale(),
+            (c) => s.paint(c, dark),
+          ),
+          Rect.fromLTWH((size.width - w) * s.x, size.height - h - s.lift, w, h),
+          opacity: dark ? s.darkAlpha : s.lightAlpha,
+          scale: bakeScale(),
+        );
+      }
+    }
+
+    scenes(front: false);
+    if (kit.strip case final s?) {
+      _strip(c, size, '${kit.id}.strip.$tone', s.size, (c) => s.paint(c, dark));
+    }
+    scenes(front: true);
+  }
+
+  /// Lát [tile] lặp ngang sát mép dưới trang.
+  void _strip(
+    Canvas c,
+    Size size,
+    String key,
+    Size tile,
+    void Function(Canvas) paint,
+  ) {
+    final img = bake(key, tile, bakeScale(), paint);
+    final k = tile.width / img.width;
+    final top = size.height - tile.height;
+    c.drawRect(
+      Rect.fromLTWH(0, top, size.width, tile.height),
       Paint()
-        ..shader = RadialGradient(
-          center: const Alignment(-.7, -1.3),
-          radius: .9,
-          colors: [
-            holiday.secondary.withValues(alpha: .09 * k),
-            holiday.secondary.withValues(alpha: 0),
-          ],
-        ).createShader(band),
+        ..shader = ui.ImageShader(
+          img,
+          TileMode.repeated,
+          TileMode.clamp,
+          (Matrix4.translationValues(
+            0,
+            top,
+            0,
+          )..scaleByDouble(k, k, 1, 1)).storage,
+          filterQuality: FilterQuality.low,
+        ),
     );
   }
 
-  void _moon(Canvas c, Size size, double t) {
-    final p = Offset(size.width - math.min(120.0, size.width * .18), 104);
+  /// Cành mai (trái) và cành đào (phải) vươn lên từ 2 góc dưới — chỗ trống nhất
+  /// của trang khi lưới card chưa đầy.
+  void _maiDao(Canvas c, Size size) {
+    _branch(c, size, 'dao', right: true, (c) {
+      paintBranch(
+        c,
+        from: const Offset(456, 300),
+        angle: -math.pi * .87,
+        length: 410,
+        width: 9,
+        seed: 31,
+        bloom: Bloom.dao,
+        bloomSize: 13,
+        droop: .3,
+      );
+    });
+    _branch(c, size, 'mai', right: false, (c) {
+      paintBranch(
+        c,
+        from: const Offset(-4, 318),
+        angle: -math.pi * .13,
+        length: 410,
+        width: 10,
+        seed: 48,
+        bloom: Bloom.mai,
+        bloomSize: 13.5,
+        droop: -.25,
+        bark: const Color(0xFF5D4037),
+      );
+    });
+  }
+
+  static const _branchSize = Size(450, 330);
+
+  void _branch(
+    Canvas c,
+    Size size,
+    String key,
+    void Function(Canvas) paint, {
+    required bool right,
+  }) {
+    final w = math.min(_branchSize.width, size.width * .55);
+    final h = w * _branchSize.height / _branchSize.width;
+    stamp(
+      c,
+      bake('branch.$key', _branchSize, bakeScale(), paint),
+      Rect.fromLTWH(right ? size.width - w : 0, size.height - h, w, h),
+      opacity: dark ? .82 : .9,
+      scale: bakeScale(),
+    );
+  }
+
+  /// Trăng rằm có cây đa, chú Cuội (ảnh 240 x 240).
+  static void _moon(Canvas c) {
+    const p = Offset(120, 120);
     const r = 24.0;
-    final a = dark ? 1.0 : .8;
-    c.drawCircle(p, r * 2.6, _blur(const Color(0xFFFFE9A8).withValues(alpha: .16 * a), 28));
-    c.drawCircle(p, r * 1.35, _blur(const Color(0xFFFFF3C4).withValues(alpha: .32 * a), 10));
+    c.drawCircle(p, r * 2.6, blurPaint(const Color(0x29FFE9A8), 28));
+    c.drawCircle(p, r * 1.35, blurPaint(const Color(0x52FFF3C4), 10));
     final disk = Rect.fromCircle(center: p, radius: r);
     c.drawCircle(
       p,
       r,
       Paint()
-        ..shader = RadialGradient(
-          center: const Alignment(-.25, -.3),
-          colors: [
-            const Color(0xFFFFFDF2).withValues(alpha: a),
-            const Color(0xFFFFF4C2).withValues(alpha: a),
-            const Color(0xFFF5D98A).withValues(alpha: a),
-          ],
-          stops: const [0, .6, 1],
+        ..shader = const RadialGradient(
+          center: Alignment(-.25, -.3),
+          colors: [Color(0xFFFFFDF2), Color(0xFFFFF4C2), Color(0xFFF5D98A)],
+          stops: [0, .6, 1],
         ).createShader(disk),
     );
     c.save();
     c.clipPath(Path()..addOval(disk));
-    final crater = Paint()..color = const Color(0xFFC9A55A).withValues(alpha: .14);
+    final crater = Paint()..color = const Color(0x24C9A55A);
     for (final (o, cr) in const [
       (Offset(8, -8), 4.5),
       (Offset(12, 6), 3.2),
@@ -437,9 +560,10 @@ class _BackdropPainter extends CustomPainter {
     ]) {
       c.drawCircle(p + o, cr, crater);
     }
-    // bóng cây đa + chú Cuội (rất nhạt)
-    final shade = Paint()..color = const Color(0xFF8C6B2E).withValues(alpha: .18);
-    c.drawLine(p + const Offset(-8, 16), p + const Offset(-8, 5), shade..strokeWidth = 2);
+    final shade = Paint()
+      ..color = const Color(0x2E8C6B2E)
+      ..strokeWidth = 2;
+    c.drawLine(p + const Offset(-8, 16), p + const Offset(-8, 5), shade);
     for (final (o, rr) in const [
       (Offset(-8, 2), 6.0),
       (Offset(-13, 5), 4.4),
@@ -449,80 +573,109 @@ class _BackdropPainter extends CustomPainter {
       c.drawCircle(p + o, rr, shade);
     }
     c.restore();
-    // mây mỏng trôi ngang
-    final drift = ((t / 40) % 1.0) * (r * 6) - r * 3;
-    for (final (dx, dy, w) in [(0.0, 9.0, 34.0), (14.0, 14.0, 22.0)]) {
+    for (final (dx, dy, w) in const [(-16.0, 9.0, 34.0), (22.0, 15.0, 26.0)]) {
       c.drawOval(
-        Rect.fromCenter(center: p + Offset(drift + dx, dy), width: w, height: 5),
-        _blur((dark ? Colors.white : const Color(0xFFCBD5E1)).withValues(alpha: .22), 2.5),
+        Rect.fromCenter(center: p + Offset(dx, dy), width: w, height: 5),
+        blurPaint(const Color(0x3DE2E8F0), 2.5),
       );
-    }
-  }
-
-  void _fireworks(Canvas c, Size size, double t) {
-    const slot = 2.6; // giây / 1 quả
-    const palette = [
-      Color(0xFFFFD54F),
-      Color(0xFFFF6E9C),
-      Color(0xFF64FFDA),
-      Color(0xFF82B1FF),
-      Color(0xFFFFAB40),
-    ];
-    final now = (t / slot).floor();
-    final k = dark ? 1.0 : .8;
-    for (var s = now - 1; s <= now; s++) {
-      if (_hash(s, 1) < .45) continue; // khoảng lặng ngẫu nhiên
-      final f = (t - s * slot) / (slot * 1.6);
-      if (f < 0 || f > 1) continue;
-      final center = Offset(
-        size.width * (.30 + .60 * _hash(s, 2)),
-        40 + 140 * _hash(s, 3),
-      );
-      final color = palette[(_hash(s, 4) * palette.length).floor()];
-      final radius = 20 + 16 * _hash(s, 5);
-      final e = 1 - math.pow(1 - f, 3).toDouble();
-      final alpha = math.pow(1 - f, 1.6).toDouble() * k;
-      c.drawCircle(center, radius * e * .5, _blur(color.withValues(alpha: .10 * alpha), 10));
-      const rays = 18;
-      for (var i = 0; i < rays; i++) {
-        final a = i * 2 * math.pi / rays + _hash(s, 6) * 2;
-        final dir = Offset(math.cos(a), math.sin(a));
-        final head = center + dir * radius * e + Offset(0, f * f * 10);
-        final tail = center + dir * radius * e * .72 + Offset(0, f * f * 8);
-        c.drawLine(
-          tail,
-          head,
-          Paint()
-            ..color = color.withValues(alpha: .55 * alpha)
-            ..strokeWidth = 1.1
-            ..strokeCap = StrokeCap.round,
-        );
-        c.drawCircle(head, 1.2, Paint()..color = Color.lerp(color, Colors.white, .5)!.withValues(alpha: alpha));
-      }
     }
   }
 
   @override
   bool shouldRepaint(covariant _BackdropPainter old) =>
-      old.holiday != holiday || old.live != live || old.dark != dark || old.progress != progress;
+      old.theme != theme || old.dark != dark;
+}
+
+/// Pháo hoa nhỏ ở nửa trên trang (theme "Pháo hoa").
+class _FireworksPainter extends CustomPainter {
+  final bool dark;
+  _FireworksPainter({required this.dark, required bool run})
+    : super(repaint: run ? HolidayClock.fast : null);
+
+  static const _palette = [
+    Color(0xFFFFD54F),
+    Color(0xFFFF6E9C),
+    Color(0xFF64FFDA),
+    Color(0xFF82B1FF),
+    Color(0xFFFFAB40),
+  ];
+
+  @override
+  void paint(Canvas c, Size size) {
+    const slot = 2.6; // giây / 1 quả
+    const rays = 22;
+    final t = HolidayClock.seconds;
+    final now = (t / slot).floor();
+    final k = dark ? 1.0 : .8;
+    for (var s = now - 1; s <= now; s++) {
+      if (_hash(s, 1) < .35) continue; // khoảng lặng ngẫu nhiên
+      final f = (t - s * slot) / (slot * 1.6);
+      if (f < 0 || f > 1) continue;
+      final center = Offset(
+        size.width * (.12 + .78 * _hash(s, 2)),
+        60 + 150 * _hash(s, 3),
+      );
+      final color = _palette[(_hash(s, 4) * _palette.length).floor()];
+      final radius = 28 + 26 * _hash(s, 5);
+      final e = 1 - math.pow(1 - f, 3).toDouble();
+      final alpha = math.pow(1 - f, 1.6).toDouble() * k;
+      final spin = _hash(s, 6) * 2;
+      final tails = Path();
+      final heads = <Offset>[];
+      for (var i = 0; i < rays; i++) {
+        final a = i * 2 * math.pi / rays + spin;
+        final len = radius * (i.isEven ? 1 : .68);
+        final dir = Offset(math.cos(a), math.sin(a));
+        final head = center + dir * len * e + Offset(0, f * f * 14);
+        final tail = center + dir * len * e * .66 + Offset(0, f * f * 9);
+        tails
+          ..moveTo(tail.dx, tail.dy)
+          ..lineTo(head.dx, head.dy);
+        heads.add(head);
+      }
+      c.drawPath(
+        tails,
+        Paint()
+          ..color = color.withValues(alpha: .5 * alpha)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.1
+          ..strokeCap = StrokeCap.round,
+      );
+      c.drawPoints(
+        ui.PointMode.points,
+        heads,
+        Paint()
+          ..color = Color.lerp(
+            color,
+            Colors.white,
+            .5,
+          )!.withValues(alpha: alpha)
+          ..strokeWidth = 2.6
+          ..strokeCap = StrokeCap.round,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _FireworksPainter old) => old.dark != dark;
 }
 
 // ============================================================
 // FRONT (hạt rơi + dây trang trí)
 // ============================================================
 
+/// Tính cách cố định của 1 hạt.
 class _Particle {
-  final double x, phase, size, sway, rot;
-  final int speed, swayFreq, spin, tone;
+  final double phase, size, sway, rot, speed, swayHz, spin;
+  final int tone;
 
   const _Particle({
-    required this.x,
     required this.phase,
     required this.size,
     required this.sway,
     required this.rot,
     required this.speed,
-    required this.swayFreq,
+    required this.swayHz,
     required this.spin,
     required this.tone,
   });
@@ -532,32 +685,159 @@ class _Particle {
     return List.generate(
       90,
       (_) => _Particle(
-        x: r.nextDouble(),
         phase: r.nextDouble(),
         size: r.nextDouble(),
-        sway: .006 + r.nextDouble() * .018,
+        sway: 8 + r.nextDouble() * 22,
         rot: r.nextDouble() * math.pi * 2,
-        speed: 1 + r.nextInt(2),
-        swayFreq: 2 + r.nextInt(3),
-        spin: (r.nextBool() ? 1 : -1) * (1 + r.nextInt(2)),
+        speed: 15 + r.nextDouble() * 19, // giây / 1 lần rơi hết màn
+        swayHz: .07 + r.nextDouble() * .1,
+        spin: (r.nextBool() ? 1 : -1) * (.25 + r.nextDouble() * .5),
         tone: r.nextInt(1000),
       ),
     );
   }();
 }
 
+/// Mỗi khung 40 s bốc ngẫu nhiên 1 mức: lác đác / vừa / dày → có nhịp,
+/// không đều đều như máy.
+double _intensityAt(double t) {
+  double level(int slot) => switch (_hash(slot, 5)) {
+    < .35 => .4,
+    < .80 => .7,
+    _ => 1,
+  };
+  final x = t / 40;
+  final slot = x.floor();
+  final a = level(slot), b = level(slot + 1);
+  return a + (b - a) * _smooth(.75, 1, x - slot);
+}
+
+/// Vị trí mọi hạt của khung hình tại [t] giây: rơi xuống (hoặc bay lên nếu
+/// [rising]), chao ngang, mờ dần trước khi tới lưới card.
+void _drift(
+  Size size,
+  double t, {
+  required double density,
+  required bool still,
+  bool rising = false,
+  required void Function(
+    _Particle p,
+    double x,
+    double y,
+    double wave,
+    double angle,
+    int flip,
+    double fade,
+  )
+  put,
+}) {
+  final count = (size.width * size.height / density)
+      .clamp(10, _Particle.pool.length)
+      .round();
+  for (var i = 0; i < count; i++) {
+    final p = _Particle.pool[i];
+    final cyc = t / p.speed + p.phase;
+    final round = cyc.floor();
+    final travel = cyc - round;
+    final intensity = still ? .7 : _intensityAt((round - p.phase) * p.speed);
+    if (_hash(i, round) >= intensity) continue;
+
+    // Mờ dần khi xuống dưới: rõ nhất ở dải tiêu đề, tan hẳn quá ~80%
+    // chiều cao → lưới card gần như không bị che.
+    final yN = rising ? 1.05 - travel * 1.1 : -.05 + travel * 1.1;
+    final edge = math.min(1.0, math.min(travel, 1 - travel) * 8);
+    final fade = (1 - _smooth(.18, .82, yN)) * edge;
+    if (fade <= .02) continue;
+
+    final wave = math.sin(2 * math.pi * (t * p.swayHz + p.phase));
+    put(
+      p,
+      _hash(i * 3 + 1, round) * size.width +
+          wave * p.sway +
+          travel * size.width * .04,
+      yN * size.height,
+      wave,
+      // Nghiêng theo nhịp lắc + xoay chậm → giống cánh hoa chao trong gió.
+      p.rot + t * p.spin + wave * .5,
+      (math.sin(t * p.spin * 2.2 + p.rot).abs() * (_flips - .01)).floor(),
+      fade,
+    );
+  }
+}
+
+/// Mỗi hình có [_flips] bản nghiêng dần → hạt lật 3D khi rơi.
+const _flips = 5;
+
+List<Sprite> _flipping(Size size, void Function(Canvas) paint) => [
+  for (var i = 0; i < _flips; i++)
+    Sprite(size, (c) {
+      c.scale(1, 1 - i * .18);
+      paint(c);
+    }),
+];
+
+/// Độ võng của dây trang trí (px).
+const _sag = 5.0;
+
+Offset _sagAt(double x0, double w, double t) =>
+    Offset(x0 + w * t, -1 + _sag * 4 * t * (1 - t));
+
+/// Dây võng nhiều nhịp chạy hết bề ngang.
+Path _sagPath(double width, double w) {
+  final path = Path()..moveTo(0, -1);
+  for (var x = 0.0; x < width - 1; x += w) {
+    path.quadraticBezierTo(x + w / 2, -1 + _sag * 2, x + w, -1);
+  }
+  return path;
+}
+
 class _FrontPainter extends CustomPainter {
-  final VnHoliday holiday;
-  final Animation<double> progress;
-  final bool live;
+  final HolidayTheme theme;
   final bool dark;
 
+  /// Khung tĩnh (hệ điều hành bật giảm chuyển động).
+  final bool still;
+
   _FrontPainter({
-    required this.holiday,
-    required this.progress,
-    required this.live,
+    required this.theme,
     required this.dark,
-  }) : super(repaint: progress);
+    required this.still,
+    required bool run,
+  }) : super(repaint: run ? HolidayClock.fast : null);
+
+  static final _batch = SpriteBatch();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.isEmpty) return;
+    final t = still ? 11.0 : HolidayClock.seconds;
+    final sheet = SpriteSheet.of(
+      '${theme.particles!.name}.${theme.garland.name}.$dark',
+      bakeScale(),
+      _sprites,
+    );
+    _particles(sheet, size, t);
+    _batch.flush(canvas, sheet);
+    if (theme.garland == HolidayGarland.none) return;
+    _wire(canvas, size);
+    _garland(sheet, size, t);
+    _batch.flush(canvas, sheet);
+  }
+
+  // ------------------------------------------------------------ hình vẽ sẵn
+
+  List<Sprite> _sprites() => [..._particleSprites(), ..._garlandSprites()];
+
+  /// Số hình của phần hạt rơi (dây trang trí nối tiếp phía sau).
+  int get _particleKinds => switch (theme.particles!) {
+    HolidayParticles.snow => 3,
+    HolidayParticles.lanterns => 1,
+    HolidayParticles.confetti => _confetti.length * _flips,
+    HolidayParticles.blossoms => 2 + 2 * _flips,
+    HolidayParticles.sakura => 1 + 3 * _flips,
+    HolidayParticles.stars => 1 + _flips,
+    HolidayParticles.petals => 2 * _flips,
+  };
 
   static const _confetti = [
     Color(0xFFFFC940),
@@ -567,360 +847,758 @@ class _FrontPainter extends CustomPainter {
     Color(0xFFA78BFA),
   ];
 
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (size.isEmpty) return;
-    final v = progress.value;
-    _particles(canvas, size, v);
-    switch (holiday.garland) {
-      case HolidayGarland.bulbs:
-        _bulbs(canvas, size, v);
-      case HolidayGarland.lanterns:
-        _lanternString(canvas, size, v);
-      case HolidayGarland.flags:
-        _flagString(canvas, size, v);
-      case HolidayGarland.none:
-        break;
-    }
+  static void Function(Canvas) _petal(Bloom b, double r) => (c) {
+    c.translate(0, r / 2);
+    final path = petalPath(r, notch: b == Bloom.sakura);
+    c.drawPath(
+      path,
+      Paint()
+        ..shader = RadialGradient(
+          colors: b.petal,
+          stops: const [0, .45, 1],
+        ).createShader(Rect.fromCircle(center: Offset.zero, radius: r)),
+    );
+    c.drawPath(
+      path,
+      Paint()
+        ..color = b.petal.first.withValues(alpha: .3)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = .5,
+    );
+  };
+
+  static void Function(Canvas) _paper(Color color) =>
+      (c) => c.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromCenter(center: Offset.zero, width: 4.6, height: 9),
+          const Radius.circular(.8),
+        ),
+        Paint()..color = color,
+      );
+
+  List<Sprite> _particleSprites() {
+    const petal = Size(16, 16), paper = Size(8, 12), flower = Size(24, 24);
+    return switch (theme.particles!) {
+      HolidayParticles.blossoms => [
+        Sprite(flower, (c) => paintBloom(c, Offset.zero, 11, 0, Bloom.mai)),
+        Sprite(flower, (c) => paintBloom(c, Offset.zero, 11, 0, Bloom.dao)),
+        ..._flipping(petal, _petal(Bloom.mai, 10)),
+        ..._flipping(petal, _petal(Bloom.dao, 10)),
+      ],
+      HolidayParticles.sakura => [
+        Sprite(flower, (c) => paintBloom(c, Offset.zero, 10, 0, Bloom.sakura)),
+        ..._flipping(petal, _petal(Bloom.sakura, 11)),
+        ..._flipping(petal, _petal(Bloom.ume, 9)),
+        ..._flipping(paper, (c) {
+          c.drawPath(
+            Path()
+              ..moveTo(-2.4, -2)
+              ..lineTo(.6, -3.2)
+              ..lineTo(2.6, .4)
+              ..lineTo(-.6, 3)
+              ..close(),
+            Paint()..color = const Color(0xFFE9BE55),
+          );
+        }),
+      ],
+      HolidayParticles.confetti => [
+        for (final color in _confetti) ..._flipping(paper, _paper(color)),
+      ],
+      HolidayParticles.stars => [
+        Sprite(
+          const Size(16, 16),
+          (c) => c.drawPath(
+            _starPath(Offset.zero, 6.5, 2.9),
+            Paint()..color = const Color(0xFFFFC400),
+          ),
+        ),
+        ..._flipping(paper, _paper(const Color(0xFFE53935))),
+      ],
+      HolidayParticles.petals => [
+        for (final b in const [Bloom.dao, Bloom.sakura])
+          ..._flipping(petal, _petal(b, 11)),
+      ],
+      HolidayParticles.snow => () {
+        // Light: tuyết xanh xám nhạt (trắng thuần sẽ biến mất trên nền sáng).
+        final base = dark ? Colors.white : const Color(0xFF9FB6CF);
+        return [
+          Sprite(
+            const Size(8, 8),
+            (c) => c.drawCircle(Offset.zero, 3, Paint()..color = base),
+          ),
+          Sprite(
+            const Size(12, 12),
+            (c) => c.drawCircle(Offset.zero, 3, blurPaint(base, 1.1)),
+          ),
+          Sprite(const Size(16, 16), (c) {
+            final line = Paint()
+              ..color = base
+              ..strokeWidth = 1
+              ..strokeCap = StrokeCap.round;
+            for (var k = 0; k < 6; k++) {
+              c.drawLine(Offset.zero, const Offset(0, -6.5), line);
+              c.drawLine(const Offset(0, -4), const Offset(-1.8, -5.6), line);
+              c.drawLine(const Offset(0, -4), const Offset(1.8, -5.6), line);
+              c.rotate(math.pi / 3);
+            }
+          }),
+        ];
+      }(),
+      HolidayParticles.lanterns => [
+        Sprite(const Size(44, 44), (c) {
+          const w = 11.0;
+          c.drawCircle(Offset.zero, 14, blurPaint(const Color(0x4DFFB300), 5));
+          final body = RRect.fromRectAndRadius(
+            Rect.fromCenter(center: Offset.zero, width: w, height: w * 1.25),
+            const Radius.circular(w * .35),
+          );
+          c.drawRRect(
+            body,
+            Paint()
+              ..shader = const RadialGradient(
+                colors: [
+                  Color(0xFFFFF59D),
+                  Color(0xFFFF8F00),
+                  Color(0xFFD84315),
+                ],
+                stops: [0, .5, 1],
+              ).createShader(body.outerRect),
+          );
+        }),
+      ],
+    };
   }
 
-  // ------------------------------------------------------------ particles
+  // ------------------------------------------------------------ hạt rơi
 
-  /// Mỗi khung 40 s bốc ngẫu nhiên 1 mức: lác đác / vừa / dày → có nhịp,
-  /// không đều đều như máy.
-  static const double _slotSeconds = 40;
-
-  static double _slotLevel(int slot, int salt) {
-    final r = _hash(slot, 5 + salt * 31);
-    if (r < .35) return .35;
-    if (r < .80) return .65;
-    return 1;
-  }
-
-  static double _intensityAt(double t, int salt) {
-    final x = t / _slotSeconds;
-    final slot = x.floor();
-    final k = _smooth(.75, 1, x - slot);
-    final a = _slotLevel(slot, salt), b = _slotLevel(slot + 1, salt);
-    return a + (b - a) * k;
-  }
-
-  void _particles(Canvas canvas, Size size, double v) {
-    final kind = holiday.particles;
-    final rising = kind == HolidayParticles.lanterns;
+  void _particles(SpriteSheet sheet, Size size, double t) {
+    final kind = theme.particles!;
     final density = switch (kind) {
       HolidayParticles.snow => 11000.0,
       HolidayParticles.lanterns => 34000.0,
       _ => 17000.0,
     };
-    final count = (size.width * size.height / density).clamp(10, _Particle.pool.length).round();
-    final t = _seconds(progress, live);
-    final loop = t / 30;
-
-    for (var i = 0; i < count; i++) {
-      final p = _Particle.pool[i];
-      final fall = 34.0 / p.speed; // giây / 1 lần đi hết chiều cao
-      final cyc = t / fall + p.phase;
-      final round = cyc.floor();
-      final travel = cyc - round;
-
-      final spawn = (round - p.phase) * fall;
-      final intensity = live ? _intensityAt(spawn, kind.index) : .6;
-      if (_hash(i, round) >= intensity) continue;
-
-      final x0 = _hash(i * 3 + 1, round);
-      final sway = math.sin(2 * math.pi * (loop * p.swayFreq + p.phase)) * p.sway;
-      final xN = x0 + sway + travel * .04;
-      final yN = rising ? 1.05 - travel * 1.1 : -.05 + travel * 1.1;
-      if (yN < -.05 || yN > 1.05) continue;
-
-      // Mờ dần khi xuống dưới: rõ nhất ở dải tiêu đề, tan hẳn quá ~80%
-      // chiều cao → lưới card gần như không bị che.
-      final depth = 1 - _smooth(.18, .82, yN);
-      final edge = math.min(1.0, math.min(travel, 1 - travel) * 8);
-      final fade = depth * edge;
-      if (fade <= .02) continue;
-
-      final c = Offset(xN * size.width, yN * size.height);
-      final angle = p.rot + 2 * math.pi * loop * p.spin;
+    void drop(
+      _Particle p,
+      double x,
+      double y,
+      double wave,
+      double angle,
+      int flip,
+      double fade,
+    ) {
+      void put(int sprite, double scale, [double alpha = 1, double? rot]) =>
+          _batch.add(
+            sheet,
+            sprite,
+            x,
+            y,
+            rot: rot ?? angle,
+            size: scale,
+            alpha: alpha * fade,
+          );
 
       switch (kind) {
-        case HolidayParticles.snow:
-          _snow(canvas, c, p, fade);
         case HolidayParticles.blossoms:
-          _blossom(canvas, c, p, angle, fade);
-        case HolidayParticles.confetti:
-          _confettiPiece(canvas, c, p, angle, fade, _confetti[p.tone % _confetti.length]);
-        case HolidayParticles.lanterns:
-          _floatingLantern(canvas, c, p, loop, fade);
-        case HolidayParticles.stars:
-          if (p.tone % 3 == 0) {
-            canvas.drawPath(
-              _starPath(c, 3 + p.size * 3, (3 + p.size * 3) * .45, angle),
-              Paint()..color = const Color(0xFFFFC400).withValues(alpha: .9 * fade),
-            );
+          final dao = p.tone % 5 < 2 ? 1 : 0; // 60% mai, 40% đào
+          if (p.tone % 7 < 2) {
+            put(dao, .5 + p.size * .4, .95);
           } else {
-            _confettiPiece(canvas, c, p, angle, fade * .75, const Color(0xFFE53935));
+            put(2 + dao * _flips + flip, .6 + p.size * .45, .95);
           }
+        case HolidayParticles.sakura:
+          switch (p.tone % 12) {
+            case 0:
+              put(0, .5 + p.size * .4, .95);
+            case 1 || 2:
+              put(1 + _flips + flip, .55 + p.size * .4, .9);
+            case 3 || 4:
+              put(1 + 2 * _flips + flip, .6 + p.size * .5, .9);
+            default:
+              put(1 + flip, .55 + p.size * .5, .95);
+          }
+        case HolidayParticles.confetti:
+          put(p.tone % _confetti.length * _flips + flip, .6 + p.size * .45, .8);
+        case HolidayParticles.stars:
+          p.tone % 3 == 0
+              ? put(0, .5 + p.size * .5, .9)
+              : put(1 + flip, .6 + p.size * .4, .65);
         case HolidayParticles.petals:
-          _petal(canvas, c, p, angle, fade);
+          put(p.tone % 2 * _flips + flip, .5 + p.size * .4, .88);
+        case HolidayParticles.snow:
+          final a = .42 + p.size * .43;
+          p.tone % 6 == 0
+              ? put(2, .4 + p.size * .75, a, p.rot)
+              : put(p.size > .6 ? 1 : 0, .37 + p.size * .73, a, 0);
+        case HolidayParticles.lanterns:
+          final flicker = .8 + .2 * math.sin(t * 1.9 + p.rot);
+          put(0, .55 + p.size * .45, flicker, wave * .08);
       }
     }
-  }
 
-  void _snow(Canvas canvas, Offset c, _Particle p, double fade) {
-    // Light: tuyết xanh xám nhạt (trắng thuần sẽ biến mất trên nền sáng).
-    final base = dark ? Colors.white : const Color(0xFF9FB6CF);
-    final r = 1.1 + p.size * 2.2;
-    final a = (dark ? .40 + p.size * .45 : .45 + p.size * .40) * fade;
-    if (p.tone % 6 == 0) {
-      final paint = Paint()
-        ..color = base.withValues(alpha: a)
-        ..strokeWidth = 1
-        ..strokeCap = StrokeCap.round;
-      final len = r * 2.2;
-      for (var k = 0; k < 3; k++) {
-        final ang = p.rot + k * math.pi / 3;
-        final d = Offset(math.cos(ang), math.sin(ang)) * len;
-        canvas.drawLine(c - d, c + d, paint);
-      }
-      return;
-    }
-    canvas.drawCircle(
-      c,
-      r,
-      Paint()
-        ..color = base.withValues(alpha: a)
-        ..maskFilter = p.size > .6 ? const MaskFilter.blur(BlurStyle.normal, 1.1) : null,
+    _drift(
+      size,
+      t,
+      density: density,
+      still: still,
+      rising: kind == HolidayParticles.lanterns,
+      put: drop,
     );
   }
 
-  void _blossom(Canvas canvas, Offset c, _Particle p, double angle, double fade) {
-    final mai = p.tone % 5 < 3; // 60% mai vàng, 40% đào hồng
-    final petal = mai ? const Color(0xFFFFCA28) : const Color(0xFFF48FB1);
-    final heart = mai ? const Color(0xFFE65100) : const Color(0xFFD81B60);
-    final r = 2.8 + p.size * 2.6;
-    canvas.save();
-    canvas.translate(c.dx, c.dy);
-    canvas.rotate(angle);
-    final paint = Paint()..color = petal.withValues(alpha: .88 * fade);
-    for (var k = 0; k < 5; k++) {
-      final a = k * 2 * math.pi / 5;
-      canvas.drawCircle(Offset(math.cos(a), math.sin(a)) * r * .55, r * .5, paint);
-    }
-    canvas.drawCircle(Offset.zero, r * .26, Paint()..color = heart.withValues(alpha: fade));
-    canvas.restore();
-  }
-
-  void _confettiPiece(Canvas canvas, Offset c, _Particle p, double angle, double fade, Color color) {
-    canvas.save();
-    canvas.translate(c.dx, c.dy);
-    canvas.rotate(angle);
-    canvas.scale(1, math.cos(angle * 1.7).abs() * .8 + .2); // lật 3D
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        Rect.fromCenter(center: Offset.zero, width: 2.6 + p.size * 2, height: 5.5 + p.size * 3.5),
-        const Radius.circular(.8),
-      ),
-      Paint()..color = color.withValues(alpha: .8 * fade),
-    );
-    canvas.restore();
-  }
-
-  void _petal(Canvas canvas, Offset c, _Particle p, double angle, double fade) {
-    final color = p.tone.isEven ? const Color(0xFFF48FB1) : const Color(0xFFF8BBD0);
-    canvas.save();
-    canvas.translate(c.dx, c.dy);
-    canvas.rotate(angle);
-    canvas.scale(1, math.cos(angle * 1.3).abs() * .6 + .4);
-    final w = 4.5 + p.size * 3.5;
-    final petal = Path()
-      ..moveTo(0, -w * .75)
-      ..quadraticBezierTo(w * .6, -w * .2, 0, w * .75)
-      ..quadraticBezierTo(-w * .6, -w * .2, 0, -w * .75)
-      ..close();
-    canvas.drawPath(petal, Paint()..color = color.withValues(alpha: .88 * fade));
-    canvas.restore();
-  }
-
-  void _floatingLantern(Canvas canvas, Offset c, _Particle p, double v, double fade) {
-    final w = 6 + p.size * 5;
-    final flicker = .75 + .25 * math.sin(2 * math.pi * (v * 9 + p.phase));
-    canvas.drawCircle(c, w * 1.4, _blur(const Color(0xFFFFB300).withValues(alpha: .28 * fade * flicker), w * .8));
-    final body = RRect.fromRectAndRadius(
-      Rect.fromCenter(center: c, width: w, height: w * 1.25),
-      Radius.circular(w * .35),
-    );
-    canvas.drawRRect(
-      body,
-      Paint()
-        ..shader = RadialGradient(
-          colors: [
-            const Color(0xFFFFF59D).withValues(alpha: fade),
-            const Color(0xFFFF8F00).withValues(alpha: fade),
-            const Color(0xFFD84315).withValues(alpha: fade),
-          ],
-          stops: const [0, .5, 1],
-        ).createShader(body.outerRect),
-    );
-  }
-
-  // ------------------------------------------------------------ garlands
+  // ------------------------------------------------------------ dây trang trí
   //
   // Tất cả nằm gọn trong ~16 px mép trên (khoảng đệm trên của header) →
   // không đè lên tiêu đề / nút.
 
-  Color get _wireColor =>
-      dark ? Colors.white.withValues(alpha: .22) : const Color(0xFF64748B).withValues(alpha: .35);
+  static const _bulbColors = [
+    Color(0xFFFF5252),
+    Color(0xFF69F0AE),
+    Color(0xFFFFD740),
+    Color(0xFF40C4FF),
+  ];
 
-  static Offset _sagAt(double x0, double x1, double y, double sag, double t) =>
-      Offset(x0 + (x1 - x0) * t, y + sag * 4 * t * (1 - t));
-
-  void _wire(Canvas canvas, double x0, double x1, double y, double sag) {
-    canvas.drawPath(
-      Path()
-        ..moveTo(x0, y)
-        ..quadraticBezierTo((x0 + x1) / 2, y + sag * 2, x1, y),
-      Paint()
-        ..color = _wireColor
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = .9,
+  static void _lantern(Canvas c, List<Color> body, Color tassel, double glow) {
+    const r = Rect.fromLTWH(-4.4, 3.4, 8.8, 9);
+    c.drawOval(
+      r.inflate(2.5),
+      blurPaint(const Color(0xFFFF7043).withValues(alpha: glow), 3),
     );
-  }
-
-  /// Dãy bóng đèn mini, chớp tắt xen kẽ nhẹ nhàng (~2 s / nhịp).
-  void _bulbs(Canvas canvas, Size size, double v) {
-    const colors = [Color(0xFFFF5252), Color(0xFF69F0AE), Color(0xFFFFD740), Color(0xFF40C4FF)];
-    final wave = math.sin(2 * math.pi * v * 15);
-    const spanW = 150.0, sag = 5.0;
-    final spans = (size.width / spanW).ceil();
-    final w = size.width / spans;
-    var idx = 0;
-    for (var s = 0; s < spans; s++) {
-      final x0 = s * w, x1 = x0 + w;
-      _wire(canvas, x0, x1, -1, sag);
-      const n = 5;
-      for (var k = 1; k <= n; k++) {
-        final at = _sagAt(x0, x1, -1, sag, k / (n + 1));
-        final color = colors[idx % colors.length];
-        final on = (.5 + (idx.isEven ? wave : -wave) * 1.6).clamp(0.0, 1.0);
-        final bulb = at + const Offset(0, 4.5);
-        if (on > 0) {
-          canvas.drawCircle(bulb, 6, _blur(color.withValues(alpha: (dark ? .55 : .40) * on), 4.5));
-        }
-        canvas.drawRect(
-          Rect.fromCenter(center: at + const Offset(0, 1.2), width: 2.6, height: 2.2),
-          Paint()..color = dark ? const Color(0xFF78909C) : const Color(0xFF546E7A),
-        );
-        final body = Color.lerp(
-          Color.lerp(color, dark ? Colors.black : Colors.white, dark ? .5 : .35)!,
-          Color.lerp(color, Colors.white, .25)!,
-          on,
-        )!;
-        canvas.drawOval(Rect.fromCenter(center: bulb, width: 4.4, height: 6), Paint()..color = body);
-        idx++;
-      }
-    }
-  }
-
-  /// Dãy lồng đèn mini treo đung đưa (Tết: đỏ – vàng; Trung thu: cam).
-  void _lanternString(Canvas canvas, Size size, double v) {
-    final isTet = holiday == VnHoliday.tet;
-    const spanW = 190.0, sag = 5.0;
-    final spans = (size.width / spanW).ceil();
-    final w = size.width / spans;
-    var idx = 0;
-    for (var s = 0; s < spans; s++) {
-      final x0 = s * w, x1 = x0 + w;
-      _wire(canvas, x0, x1, -1, sag);
-      const n = 4;
-      for (var k = 1; k <= n; k++) {
-        final at = _sagAt(x0, x1, -1, sag, k / (n + 1));
-        final swing = math.sin(2 * math.pi * (v * 3 + idx * .19)) * .10;
-        canvas.save();
-        canvas.translate(at.dx, at.dy);
-        canvas.rotate(swing);
-        canvas.drawLine(
-          Offset.zero,
-          const Offset(0, 2.5),
-          Paint()
-            ..color = const Color(0xFFFFC940)
-            ..strokeWidth = .8,
-        );
-        final gold = isTet && idx % 3 == 1;
-        _miniLantern(canvas, const Offset(0, 2.5), isTet, gold);
-        canvas.restore();
-        idx++;
-      }
-    }
-  }
-
-  void _miniLantern(Canvas canvas, Offset top, bool isTet, bool gold) {
-    const w = 8.0, h = 8.5;
-    final body = Rect.fromLTWH(top.dx - w / 2, top.dy + 1.2, w, h);
-    canvas.drawOval(body.inflate(3), _blur(const Color(0xFFFF7043).withValues(alpha: dark ? .30 : .18), 3.5));
-    final colors = gold
-        ? const [Color(0xFFFFF3C4), Color(0xFFFFC940), Color(0xFFC88A00)]
-        : isTet
-            ? const [Color(0xFFFF8A80), Color(0xFFE53935), Color(0xFF8E0000)]
-            : const [Color(0xFFFFF59D), Color(0xFFFF8F00), Color(0xFFBF360C)];
-    canvas.drawOval(
-      body,
+    c.drawLine(
+      Offset.zero,
+      const Offset(0, 3.6),
+      Paint()
+        ..color = const Color(0xFFFFC940)
+        ..strokeWidth = .8,
+    );
+    c.drawOval(
+      r,
       Paint()
         ..shader = RadialGradient(
           center: const Alignment(-.2, -.2),
-          colors: colors,
+          colors: body,
           stops: const [0, .55, 1],
-        ).createShader(body),
+        ).createShader(r),
     );
+    final rib = Paint()
+      ..color = Colors.black.withValues(alpha: .14)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = .5;
+    c.drawOval(Rect.fromCenter(center: r.center, width: 4, height: 9), rib);
     final cap = Paint()..color = const Color(0xFFFFC940);
-    canvas.drawRect(Rect.fromCenter(center: Offset(top.dx, body.top + .4), width: w * .5, height: 1.4), cap);
-    canvas.drawRect(Rect.fromCenter(center: Offset(top.dx, body.bottom - .4), width: w * .5, height: 1.4), cap);
-    canvas.drawLine(
-      Offset(top.dx, body.bottom),
-      Offset(top.dx, body.bottom + 3.5),
+    c.drawRect(
+      Rect.fromCenter(center: r.topCenter, width: 4.4, height: 1.4),
+      cap,
+    );
+    c.drawRect(
+      Rect.fromCenter(center: r.bottomCenter, width: 4.4, height: 1.4),
+      cap,
+    );
+    c.drawLine(
+      r.bottomCenter,
+      r.bottomCenter + const Offset(0, 4),
       Paint()
-        ..color = gold ? const Color(0xFFE53935) : const Color(0xFFFFC940)
-        ..strokeWidth = 1
+        ..color = tassel
+        ..strokeWidth = 1.1
         ..strokeCap = StrokeCap.round,
     );
   }
 
-  /// Dây cờ đuôi nheo đỏ – vàng (cờ đỏ có sao vàng), phấp phới nhẹ.
-  void _flagString(Canvas canvas, Size size, double v) {
-    const spanW = 200.0, sag = 4.0;
-    final spans = (size.width / spanW).ceil();
-    final w = size.width / spans;
-    var idx = 0;
-    for (var s = 0; s < spans; s++) {
-      final x0 = s * w, x1 = x0 + w;
-      _wire(canvas, x0, x1, -1, sag);
-      const n = 10;
-      for (var k = 1; k <= n; k++) {
-        final at = _sagAt(x0, x1, -1, sag, k / (n + 1));
-        final flutter = math.sin(2 * math.pi * (v * 6 + idx * .21)) * 1.2;
-        final red = idx.isEven;
-        final flag = Path()
-          ..moveTo(at.dx - 4.5, at.dy)
-          ..lineTo(at.dx + 4.5, at.dy)
-          ..lineTo(at.dx + flutter, at.dy + 11)
-          ..close();
-        canvas.drawPath(
-          flag,
-          Paint()..color = (red ? const Color(0xFFDA251D) : const Color(0xFFFFC400)).withValues(alpha: .92),
-        );
-        if (red) {
-          canvas.drawPath(
-            _starPath(at + Offset(flutter * .3, 3.6), 1.9, .85),
-            Paint()..color = const Color(0xFFFFEB3B),
+  static const _redLantern = [
+    Color(0xFFFF8A80),
+    Color(0xFFE53935),
+    Color(0xFF8E0000),
+  ];
+  static const _orangeLantern = [
+    Color(0xFFFFF59D),
+    Color(0xFFFF8F00),
+    Color(0xFFBF360C),
+  ];
+
+  List<Sprite> _garlandSprites() {
+    final glow = dark ? .34 : .18;
+    const hang = Size(20, 22), flower = Size(22, 22);
+    return switch (theme.garland) {
+      HolidayGarland.none => const [],
+      HolidayGarland.bulbs => [
+        for (final color in _bulbColors) ...[
+          // tắt
+          Sprite.hang(const Size(10, 10), (c) {
+            c.drawRect(
+              Rect.fromCenter(
+                center: const Offset(0, 1.2),
+                width: 2.6,
+                height: 2.2,
+              ),
+              Paint()
+                ..color = dark
+                    ? const Color(0xFF78909C)
+                    : const Color(0xFF546E7A),
+            );
+            c.drawOval(
+              Rect.fromCenter(
+                center: const Offset(0, 4.8),
+                width: 4.4,
+                height: 6,
+              ),
+              Paint()
+                ..color = Color.lerp(
+                  color,
+                  dark ? Colors.black : Colors.white,
+                  dark ? .5 : .35,
+                )!,
+            );
+          }),
+          // sáng (chồng lên bóng tắt)
+          Sprite(const Size(34, 34), (c) {
+            c.drawCircle(
+              Offset.zero,
+              6,
+              blurPaint(color.withValues(alpha: dark ? .55 : .40), 4.5),
+            );
+            c.drawOval(
+              Rect.fromCenter(center: Offset.zero, width: 4.4, height: 6),
+              Paint()..color = Color.lerp(color, Colors.white, .25)!,
+            );
+          }),
+        ],
+      ],
+      HolidayGarland.lanterns => [
+        Sprite.hang(
+          hang,
+          (c) => _lantern(c, _orangeLantern, const Color(0xFFFFC940), glow),
+        ),
+      ],
+      HolidayGarland.flags => [
+        for (final red in const [true, false])
+          Sprite.hang(const Size(12, 13), (c) {
+            c.drawPath(
+              Path()
+                ..moveTo(-4.5, 0)
+                ..lineTo(4.5, 0)
+                ..lineTo(0, 11)
+                ..close(),
+              Paint()
+                ..color = red
+                    ? const Color(0xFFDA251D)
+                    : const Color(0xFFFFC400),
+            );
+            if (red) {
+              c.drawPath(
+                _starPath(const Offset(0, 3.7), 2, .9),
+                Paint()..color = const Color(0xFFFFEB3B),
+              );
+            }
+          }),
+      ],
+      HolidayGarland.blossoms => [
+        Sprite(flower, (c) => paintBloom(c, Offset.zero, 10, 0, Bloom.mai)),
+        Sprite(flower, (c) => paintBloom(c, Offset.zero, 10, 0, Bloom.dao)),
+        Sprite.hang(
+          hang,
+          (c) => _lantern(c, _redLantern, const Color(0xFFFFC940), glow),
+        ),
+        // lá non
+        Sprite(const Size(8, 14), (c) {
+          c.drawPath(
+            Path()
+              ..moveTo(0, 6)
+              ..quadraticBezierTo(-4, 0, 0, -6)
+              ..quadraticBezierTo(4, 0, 0, 6),
+            Paint()..color = const Color(0xFF8BC34A),
           );
-        }
-        idx++;
+        }),
+      ],
+      HolidayGarland.shimenawa => [
+        // 1 mắt dây thừng xoắn
+        Sprite(const Size(12, 8), (c) {
+          c.drawPath(
+            Path()
+              ..moveTo(-5.4, 2.4)
+              ..quadraticBezierTo(-2.4, -2.8, 3.6, -2.6)
+              ..quadraticBezierTo(6, -2, 5.2, -.4)
+              ..quadraticBezierTo(1.5, 2.9, -4, 2.9)
+              ..close(),
+            Paint()
+              ..shader = const LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  Color(0xFFF4DFA2),
+                  Color(0xFFD2A94E),
+                  Color(0xFF94702A),
+                ],
+              ).createShader(const Rect.fromLTRB(-6, -3, 6, 3)),
+          );
+        }),
+        // giấy shide gấp khúc
+        Sprite.hang(const Size(16, 18), (c) {
+          final paper = Path()
+            ..moveTo(-1.5, 0)
+            ..lineTo(2, 0)
+            ..lineTo(1, 4.6)
+            ..lineTo(5, 4.6)
+            ..lineTo(3.2, 9.6)
+            ..lineTo(6.4, 9.6)
+            ..lineTo(2, 16.4)
+            ..lineTo(-1.4, 16.4)
+            ..lineTo(.2, 11.2)
+            ..lineTo(-3, 11.2)
+            ..lineTo(-1.2, 6.2)
+            ..lineTo(-4.6, 6.2)
+            ..close();
+          c.drawPath(paper, Paint()..color = const Color(0xFFFDFDFB));
+          c.drawPath(
+            paper,
+            Paint()
+              ..color = const Color(0xFF94A3B8).withValues(alpha: dark ? .5 : 1)
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = dark ? .5 : .7,
+          );
+        }),
+        Sprite(flower, (c) => paintBloom(c, Offset.zero, 9, 0, Bloom.ume)),
+        Sprite(flower, (c) => paintBloom(c, Offset.zero, 9, 0, Bloom.sakura)),
+        Sprite.hang(
+          hang,
+          (c) => _lantern(c, _redLantern, const Color(0xFFFFE08A), glow),
+        ),
+      ],
+    };
+  }
+
+  /// Độ dài 1 nhịp võng, chia đều cho vừa bề ngang.
+  double _spanOf(Size size) {
+    final want = switch (theme.garland) {
+      HolidayGarland.bulbs => 150.0,
+      HolidayGarland.lanterns => 190.0,
+      HolidayGarland.flags => 200.0,
+      _ => 230.0,
+    };
+    return size.width / (size.width / want).ceil();
+  }
+
+  void _wire(Canvas canvas, Size size) {
+    if (theme.garland == HolidayGarland.shimenawa) {
+      return; // dây là các mắt thừng
+    }
+    final twig = theme.garland == HolidayGarland.blossoms;
+    final w = _spanOf(size);
+    final Path path;
+    if (twig) {
+      path = Path()..moveTo(0, 2);
+      for (var x = 0.0; x < size.width - 1; x += w) {
+        path.cubicTo(x + w * .3, 6, x + w * .6, -2, x + w, 2);
+      }
+    } else {
+      path = _sagPath(size.width, w);
+    }
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = twig
+            ? (dark ? const Color(0xFF8D6E63) : const Color(0xFF6D4C41))
+            : dark
+            ? Colors.white.withValues(alpha: .22)
+            : const Color(0xFF64748B).withValues(alpha: .35)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = twig ? 2.2 : .9,
+    );
+  }
+
+  void _garland(SpriteSheet sheet, Size size, double t) {
+    final base = _particleKinds;
+    final w = _spanOf(size);
+    double swing(int i, double hz, double amp) =>
+        math.sin(2 * math.pi * (t * hz + i * .19)) * amp;
+    void put(
+      int s,
+      Offset p, {
+      double rot = 0,
+      double size = 1,
+      double a = 1,
+    }) =>
+        _batch.add(sheet, base + s, p.dx, p.dy, rot: rot, size: size, alpha: a);
+
+    var idx = 0;
+    for (var x0 = 0.0; x0 < size.width - 1; x0 += w) {
+      switch (theme.garland) {
+        case HolidayGarland.none:
+          return;
+        case HolidayGarland.bulbs:
+          final wave = math.sin(math.pi * t); // 2 s / nhịp
+          for (var k = 1; k <= 5; k++, idx++) {
+            final at = _sagAt(x0, w, k / 6);
+            final color = idx % _bulbColors.length * 2;
+            put(color, at);
+            put(
+              color + 1,
+              at + const Offset(0, 4.8),
+              a: (.5 + (idx.isEven ? wave : -wave) * 1.6).clamp(0, 1),
+            );
+          }
+        case HolidayGarland.lanterns:
+          for (var k = 1; k <= 4; k++, idx++) {
+            put(0, _sagAt(x0, w, k / 5), rot: swing(idx, .1, .1));
+          }
+        case HolidayGarland.flags:
+          for (var k = 1; k <= 10; k++, idx++) {
+            put(idx % 2, _sagAt(x0, w, k / 11), rot: swing(idx, .2, .12));
+          }
+        case HolidayGarland.blossoms:
+          // cụm hoa lớn nhỏ xen lồng đèn, lặp theo nhịp cành
+          for (final (f, y, s, sprite) in const [
+            (.02, 3.0, .8, 3),
+            (.07, 4.5, .85, 1),
+            (.12, 2.0, .6, 1),
+            (.19, 6.0, .55, 0),
+            (.25, 2.0, .7, 3),
+            (.30, 3.0, 1.0, 2),
+            (.40, 1.5, .55, 1),
+            (.46, 4.5, .9, 0),
+            (.52, 1.0, .62, 0),
+            (.57, 5.0, .5, 1),
+            (.64, 1.0, .7, 3),
+            (.72, 3.0, .78, 1),
+            (.78, .5, .5, 0),
+            (.84, .5, 1.0, 2),
+            (.94, 3.5, .7, 0),
+          ]) {
+            idx++;
+            put(
+              sprite,
+              Offset(x0 + w * f, y),
+              rot: switch (sprite) {
+                2 => swing(idx, .12, .12),
+                3 => 1.2 + idx * 1.7 % 2,
+                _ => idx * 1.3 + swing(idx, .08, .08),
+              },
+              size: s,
+            );
+          }
+        case HolidayGarland.shimenawa:
+          final n = (w / 8).round();
+          for (var k = 0; k < n; k++) {
+            final f = (k + .5) / n;
+            put(
+              0,
+              _sagAt(x0, w, f) + const Offset(0, 2),
+              rot: math.atan2(_sag * 4 * (1 - 2 * f), w),
+            );
+          }
+          for (final (f, s, sprite) in const [
+            (.0, .9, 2),
+            (.05, .6, 3),
+            (.18, .82, 1),
+            (.34, 1.0, 4),
+            (.47, .62, 3),
+            (.52, .85, 2),
+            (.67, .82, 1),
+            (.83, 1.0, 4),
+          ]) {
+            idx++;
+            final flower = sprite == 2 || sprite == 3;
+            put(
+              sprite,
+              _sagAt(x0, w, f) + Offset(0, flower ? 4 : 2.5),
+              rot: flower ? idx * 1.1 : swing(idx, .14, .13),
+              size: s,
+            );
+          }
       }
     }
   }
 
   @override
   bool shouldRepaint(covariant _FrontPainter old) =>
-      old.holiday != holiday || old.progress != progress || old.live != live || old.dark != dark;
+      old.theme != theme || old.dark != dark || old.still != still;
+}
+
+/// Hạt rơi + dây trang trí của 1 bộ hình riêng ([HolidayKit]).
+class _KitFrontPainter extends CustomPainter {
+  final HolidayKit kit;
+  final bool dark;
+  final bool still;
+
+  _KitFrontPainter({
+    required this.kit,
+    required this.dark,
+    required this.still,
+    required bool run,
+  }) : super(repaint: run ? HolidayClock.fast : null);
+
+  static final _batch = SpriteBatch();
+
+  List<Sprite> _sprites() => [
+    for (final d in kit.drops)
+      if (d.flip)
+        ..._flipping(d.size, (c) => d.paint(c, dark))
+      else
+        Sprite(d.size, (c) => d.paint(c, dark)),
+    for (final h in kit.hangs)
+      h.centered
+          ? Sprite(h.size, (c) => h.paint(c, dark))
+          : Sprite.hang(h.size, (c) => h.paint(c, dark)),
+  ];
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.isEmpty) return;
+    final t = still ? 11.0 : HolidayClock.seconds;
+    final sheet = SpriteSheet.of('${kit.id}.$dark', bakeScale(), _sprites);
+
+    final drops = kit.drops;
+    final total = drops.fold(0, (sum, d) => sum + d.weight);
+    _drift(
+      size,
+      t,
+      density: kit.density,
+      still: still,
+      put: (p, x, y, wave, angle, flip, fade) {
+        var n = p.tone % total, sprite = 0, i = 0;
+        while (n >= drops[i].weight) {
+          n -= drops[i].weight;
+          sprite += drops[i].flip ? _flips : 1;
+          i++;
+        }
+        final d = drops[i];
+        _batch.add(
+          sheet,
+          d.flip ? sprite + flip : sprite,
+          x,
+          y,
+          rot: angle,
+          size: d.min + (d.max - d.min) * p.size,
+          alpha: d.alpha * fade,
+        );
+      },
+    );
+    _batch.flush(canvas, sheet);
+
+    final w = size.width / (size.width / kit.span).ceil();
+    canvas.drawPath(
+      _sagPath(size.width, w),
+      Paint()
+        ..color = kit.wireColor(dark)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = kit.wireWidth,
+    );
+    final first = drops.fold(0, (sum, d) => sum + (d.flip ? _flips : 1));
+    var idx = 0;
+    for (var x0 = 0.0; x0 < size.width - 1; x0 += w) {
+      for (final (i, h) in kit.hangs.indexed) {
+        for (final (f, y, scale) in h.at) {
+          idx++;
+          final at = _sagAt(x0, w, f);
+          _batch.add(
+            sheet,
+            first + i,
+            at.dx,
+            at.dy + y,
+            rot: math.sin(2 * math.pi * (t * .12 + idx * .19)) * h.swing,
+            size: scale,
+            alpha: h.blink ? .7 + .3 * math.sin(math.pi * t + idx * 2.4) : 1,
+          );
+        }
+      }
+    }
+    _batch.flush(canvas, sheet);
+  }
+
+  @override
+  bool shouldRepaint(covariant _KitFrontPainter old) =>
+      old.kit != kit || old.dark != dark || old.still != still;
+}
+
+// ============================================================
+// MÀU ÁM THEO THEME (viền khung, tiêu đề trang)
+// ============================================================
+
+/// Màu viền khung + chữ tiêu đề, ám nhẹ theo theme đang hiện: trang trí ngày
+/// lễ trước, rồi tới chủ đề màu. Không có cả hai (Graphite, ngày thường) →
+/// giữ màu chữ như cũ.
+class ThemeTint extends StatelessWidget {
+  final Widget Function(
+    BuildContext context,
+    ({Color frame, Color title}) tint,
+    Widget? child,
+  )
+  builder;
+
+  /// Phần không đổi theo màu → không build lại.
+  final Widget? child;
+  const ThemeTint({super.key, required this.builder, this.child});
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: HolidayController.changes,
+    child: child,
+    builder: (context, child) {
+      final c = context.dash;
+      final dark = context.isDark;
+      final hue =
+          HolidayController.activeScene?.theme.accent(dark) ??
+          (ThemeController.palette.value.id == DashPalette.graphite.id
+              ? null
+              : c.brand);
+      return builder(context, (
+        frame: hue == null ? c.text : Color.lerp(c.border, hue, .45)!,
+        title: hue == null
+            ? c.text
+            : Color.lerp(c.text, hue, dark ? .28 : .42)!,
+      ), child);
+    },
+  );
+}
+
+/// Đổi màu mục đang chọn (sidebar, tab All / Online / Offline) theo theme trang
+/// trí. Không có trang trí → giữ màu của chủ đề màu.
+class HolidayColors extends StatelessWidget {
+  final Widget child;
+  const HolidayColors({super.key, required this.child});
+
+  /// Dùng lại ThemeData khi theme không đổi → phần bên trong không build lại.
+  static ThemeData? _base, _tinted;
+  static HolidayTheme? _for;
+
+  static ThemeData _tint(ThemeData base, HolidayTheme theme) {
+    final cached = _tinted;
+    if (cached != null && identical(_base, base) && _for == theme) {
+      return cached;
+    }
+    // Cùng công thức với các chủ đề màu → độ đậm nhạt đồng bộ.
+    final t = DashColors.tinted(
+      brightness: base.brightness,
+      hue: 0,
+      brand: theme.primary,
+    );
+    final c = base.extension<DashColors>()!.copyWith(
+      ink: t.ink,
+      navActive: t.navActive,
+      brand: t.brand,
+      // Chữ tối / trắng: bên nào tương phản hơn.
+      onBrand: t.brand.computeLuminance() > .18
+          ? const Color(0xFF111827)
+          : Colors.white,
+    );
+    _base = base;
+    _for = theme;
+    return _tinted = base.copyWith(
+      extensions: [...base.extensions.values.where((e) => e is! DashColors), c],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: HolidayController.changes,
+    child: child,
+    builder: (context, child) {
+      final base = Theme.of(context);
+      final theme = HolidayController.activeScene?.theme;
+      // Luôn có Theme: bật / tắt trang trí không làm mất trạng thái bên trong.
+      return Theme(
+        data: theme == null ? base : _tint(base, theme),
+        child: child!,
+      );
+    },
+  );
 }

@@ -143,7 +143,12 @@ lib/
 │   └── work_calendar.dart        # Lịch làm việc / ngày nghỉ công ty theo năm (nhập từ thông báo)
 ├── holiday/                      # Trang trí ngày lễ (xem mục 11)
 │   ├── vn_lunar_calendar.dart    # Đổi dương → âm lịch VN (offline, múi giờ +7)
-│   ├── vn_holiday.dart           # Danh sách ngày lễ, mốc thời gian, HolidayController
+│   ├── vn_holiday.dart           # Danh sách ngày lễ, mốc thời gian, theme trang trí, HolidayController
+│   ├── holiday_clock.dart        # Nhịp chung ~30 khung/giây, tự tắt khi không cần
+│   ├── holiday_quality.dart      # Tự giảm hiệu ứng khi máy chậm
+│   ├── holiday_art.dart          # Hoa, cành, núi Phú Sĩ, sóng; vẽ sẵn thành ảnh + gộp sprite
+│   ├── holiday_kit.dart          # Khung cho 1 bộ hình riêng (mỗi theme 1 file)
+│   ├── kit_mua_lan.dart, kit_pho_hoi.dart, kit_lang_que.dart   # Theme Múa lân, Phố hội, Làng quê
 │   ├── holiday_decor.dart        # Chip header, quầng màu, hạt rơi, dây trang trí
 │   └── holiday_props.dart        # Vật đặc trưng vẽ bằng Canvas (cây thông, ông già Noel, chậu mai…)
 ├── screens/
@@ -155,7 +160,7 @@ lib/
     ├── dash_ui.dart              # Helper dùng chung: chip, chip trạng thái, Cert warning, copy/open
     ├── theme_curtain.dart        # Hiệu ứng rèm cửa khi đổi theme
     ├── work_calendar_panel.dart  # Lịch làm việc: icon tờ lịch, popover tháng, dialog cả năm
-    ├── theme_picker.dart         # Popover "Giao diện": Sáng/Tối + lưới chủ đề màu
+    ├── theme_picker.dart         # Popover "Giao diện": Sáng/Tối + trang trí ngày lễ + lưới chủ đề màu
     ├── site_thumbnail.dart       # Ảnh preview + placeholder
     ├── preview_dialog.dart       # Dialog xem live (iframe)
     ├── iframe_view.dart
@@ -180,8 +185,8 @@ File cũ không còn được import ở đâu (có thể xoá): `screens/port_s
   (chấm xanh nếu không có site offline, đỏ nếu có).
 - Màn rộng: **search + bộ lọc All/Online/Offline nằm cùng hàng tiêu đề** (tiết kiệm chiều cao). Màn hẹp: xuống hàng riêng.
 - Nút **ẩn/hiện preview** (icon ảnh): bật/tắt ảnh preview của **tất cả** card cùng lúc, nhớ lựa chọn (`itpro.showPreview`).
-- Nút **Lịch làm việc** (icon tờ lịch ghi ngày hôm nay): popover đếm ngược đến kỳ nghỉ kế tiếp + lịch tháng (kèm âm lịch), chọn ca Hành chính & Ca A / Ca B; **Xem cả năm** → dialog 12 tháng. Có thông báo lịch năm mới → thêm 1 `WorkYear` vào `WorkCalendar.years` trong [`work_calendar.dart`](lib/calendar/work_calendar.dart).
-- Nút **Giao diện** (icon bảng màu, chấm nhỏ = màu chủ đề đang dùng): mở popover chọn **Sáng/Tối** + **chủ đề màu** (xem [mục 6](#theme)).
+- Nút **Lịch làm việc** (icon tờ lịch ghi ngày hôm nay): popover đếm ngược đến kỳ nghỉ kế tiếp + lịch tháng (kèm âm lịch), chọn ca Hành chính & Ca A / Ca B. Hôm nay = ô nền đậm có vòng sáng, ngày đã qua xám đi. **Xem cả năm** → dialog 12 tháng + thanh tiến độ năm và số ngày nghỉ còn lại. Có thông báo lịch năm mới → thêm 1 `WorkYear` vào `WorkCalendar.years` trong [`work_calendar.dart`](lib/calendar/work_calendar.dart).
+- Nút **Giao diện** (icon bảng màu, chấm nhỏ = màu chủ đề đang dùng): mở popover chọn **Sáng/Tối** + **trang trí ngày lễ** ([mục 11](#holiday)) + **chủ đề màu** ([mục 6](#theme)).
 - Nút **Refresh** (chụp lại ảnh + gọi lại status, khoá 10s).
 - Phím tắt: `/` focus ô search, `Esc` xoá search.
 - Tự refresh mỗi 60s; tạm dừng khi tab trình duyệt bị ẩn.
@@ -229,7 +234,7 @@ File cũ không còn được import ở đâu (có thể xoá): `screens/port_s
   | POST | `/api/submissions/{id}/approve` · `/reject {reason}` · `/reopen` | Duyệt / từ chối / hoàn tác (IT) |
 
 ### Lưới card (nhóm theo phòng ban)
-- Mỗi phòng ban là **một khung**: không màu, chỉ **viền đen (Light) / trắng (Dark)**, bo 16px.
+- Mỗi phòng ban là **một khung** bo 16px. Viền khung và chữ **Website Dashboard** ám nhẹ theo theme đang hiện (`ThemeTint`): trang trí ngày lễ trước, rồi tới chủ đề màu; Graphite ngày thường → viền đen (Light) / trắng (Dark). Mục đang chọn ở sidebar và tab All / Online / Offline cũng lấy màu trang trí (`HolidayColors`).
 - Tiêu đề khung: `KVH  ● 3/3` — chấm xanh nếu tất cả online, đỏ nếu có site offline (chi tiết ở tooltip).
 - **Xếp gọn (first-fit):** nhóm nhỏ (1–2 site) tự lấp chỗ trống cạnh nhóm khác → hầu hết không phải cuộn. Cột card luôn thẳng hàng.
 - **Không lệch:** khung cùng hàng cao bằng nhau; card cùng hàng cao bằng nhau; khung ảnh preview luôn bám đáy card (tên/host dài 2 dòng không đẩy lệch ảnh).
@@ -262,6 +267,7 @@ File cũ không còn được import ở đâu (có thể xoá): `screens/port_s
 Nút **Giao diện** ở header → popover ([`theme_picker.dart`](lib/widgets/theme_picker.dart)):
 
 - **Sáng | Tối** — mặc định theo hệ điều hành; bấm → nhớ lựa chọn (`dash.themeMode`), đổi có hiệu ứng rèm.
+- **Trang trí** — theme của ngày lễ đang diễn ra (xem [mục 11](#holiday)).
 - **Chủ đề màu** — lưới 2 cột, mỗi ô có "cửa sổ thu nhỏ" vẽ bằng màu chủ đề. Bấm = đổi ngay (popover vẫn mở để thử tiếp), nhớ lựa chọn (`dash.palette`).
 
 | Chủ đề | Lĩnh vực | Màu nhấn | | Chủ đề | Lĩnh vực | Màu nhấn |
@@ -382,6 +388,9 @@ Thêm icon: sửa `kSiteIcons` (và `_byName` nếu muốn tự đoán) trong [`
 | `flutter.dash.lastSeen.v2` | Lần cuối mỗi site online |
 | `flutter.workcal.shift` | Ca đang chọn khi xem lịch làm việc: `dayA` (Hành chính & Ca A) / `b` (Ca B) |
 | `flutter.holiday_effects_off` | `true` = người dùng đã tắt trang trí ngày lễ (bấm chip ngày lễ ở header) |
+| `flutter.holiday_theme.<ngày lễ>` | Theme trang trí đã chọn cho dịp đó, vd. `flutter.holiday_theme.newYear` = `fireworks` |
+| `flutter.holiday_motion` | Mức đã tự giảm + ngày, vd. `lite@2027-01-30` (hết ngày thì thử lại mức đầy đủ) |
+| `flutter.holiday_motion_always` | `true` = người dùng chọn *Vẫn chạy đầy đủ*, không tự giảm |
 
 (Key có tiền tố `flutter.` do `shared_preferences` thêm vào.)
 
@@ -426,7 +435,7 @@ Dashboard **tự đổi giao diện** theo ngày lễ Việt Nam (+ Noel) — kh
 
 | Ngày lễ | Hiển thị | Lịch | Hạt rơi | Dây trang trí | Vật đặc trưng |
 |---|---|---|---|---|---|
-| Tết Nguyên Đán | 23 tháng Chạp → mùng 10 tháng Giêng | Âm | Hoa mai + đào | Lồng đèn đỏ/vàng | Chậu mai treo lì xì, bánh chưng |
+| Tết Nguyên Đán | 23 tháng Chạp → mùng 10 tháng Giêng | Âm | Cánh + bông mai, đào | Cành mai đào kết hoa + lồng đèn đỏ | Chậu mai treo lì xì, bánh chưng, bình đào (nền: cành mai, cành đào ở 2 góc dưới) |
 | Giỗ Tổ Hùng Vương | 9/3 → 10/3 | Âm | Sao vàng + giấy đỏ | Cờ đuôi nheo | Cột cờ, chậu sen |
 | Trung thu | 10/8 → 15/8 | Âm | Lồng đèn bay lên | Lồng đèn cam | Bánh trung thu, ấm trà, đèn ông sao + trăng rằm |
 | Quốc tế Phụ nữ | 7/3 → 8/3 | Dương | Cánh hoa hồng | — | Bình hoa hồng, hộp quà |
@@ -434,7 +443,22 @@ Dashboard **tự đổi giao diện** theo ngày lễ Việt Nam (+ Noel) — kh
 | Quốc khánh | 31/8 → 2/9 | Dương | Sao vàng + giấy đỏ | Cờ đuôi nheo | Cột cờ, chậu sen |
 | Phụ nữ Việt Nam | 19/10 → 20/10 | Dương | Cánh hoa hồng | — | Bình hoa hồng, hộp quà |
 | Noel | 1/12 → 27/12 | Dương | Tuyết | Bóng đèn nhấp nháy | Cây thông, hộp quà, ông già Noel vẫy tay |
-| Tết dương lịch | 28/12 → 3/1 | Dương | Giấy kim tuyến | Bóng đèn nhấp nháy | Chùm bóng bay, số năm mạ vàng + pháo hoa |
+| Tết dương lịch — **Bình minh** (mặc định) | 28/12 → 3/1 | Dương | Cánh anh đào, vụn vàng | Dây thừng shimenawa, giấy shide, hoa mơ, đèn chochin | Kadomatsu + thẻ gỗ ghi năm, daruma lắc lư (nền: núi Phú Sĩ, mặt trời đỏ, sóng seigaiha, cành mơ) |
+| Tết dương lịch — **Pháo hoa** | 28/12 → 3/1 | Dương | Giấy kim tuyến | Bóng đèn nhấp nháy | Chùm bóng bay, số năm mạ vàng + pháo hoa |
+| Tết (cả hai) — **Múa lân** | 2 dịp Tết | | Xác pháo, đồng tiền, cánh đào | Lồng đèn, dây pháo, đồng tiền | Đầu lân lắc lư, trống (nền: lân nhảy mai hoa thung, đình làng, dây pháo, cành đào) |
+| Tết (cả hai) — **Phố hội** | 2 dịp Tết | | Hoa giấy, đốm sáng | Lồng đèn nhiều màu, hoa giấy | Giàn lồng đèn, cô gái áo dài (nền: phố cổ, Chùa Cầu, sông hoa đăng, thuyền) |
+| Tết (cả hai) — **Làng quê** | 2 dịp Tết | | Lá tre, cánh + bông đào | Bánh chưng, câu đối, cá chép, đèn trên dây tre | Nồi bánh chưng trên bếp lửa, cây nêu (nền: cổng làng, nhà tranh, ruộng lúa, trâu, luỹ tre) |
+
+- **Chọn theme:** nút *Giao diện* → *Trang trí*. Danh sách **tự đổi theo ngày lễ đang diễn ra** (bảng dưới) + công tắc bật / tắt cho mọi ngày lễ. Dưới các ô có ghi khoảng ngày và dịp lễ kế tiếp. Lựa chọn nhớ riêng từng dịp; ngày thường không trang trí nên không có ô nào.
+
+| Ngày lễ | Theme trong *Trang trí* (đầu tiên = mặc định) |
+|---|---|
+| Tết dương lịch | Bình minh, Pháo hoa, Mai đào, Múa lân, Phố hội, Làng quê |
+| Tết Nguyên Đán | Mai đào, Múa lân, Phố hội, Làng quê, Bình minh |
+| Giỗ Tổ, 30/4 – 1/5, Quốc khánh | Quốc lễ |
+| Trung thu | Trung thu |
+| 8/3, 20/10 | Hoa hồng |
+| Noel | Giáng sinh |
 
 - Trùng nhau → ưu tiên theo thứ tự enum `VnHoliday` (Tết trước).
 - App kiểm tra lại mỗi 5 phút → qua nửa đêm tự đổi, không cần reload.
@@ -445,12 +469,27 @@ Dashboard **tự đổi giao diện** theo ngày lễ Việt Nam (+ Noel) — kh
 | Thành phần | Vị trí |
 |---|---|
 | Chip lời chúc (`HolidayBadge`) | Cạnh tiêu đề *Website Dashboard*. Tooltip = lời chúc. **Bấm = tắt/bật mọi hiệu ứng** (nhớ ở `flutter.holiday_effects_off`) |
-| Quầng màu + trăng / pháo hoa | **Sau** nội dung, mép trên → chỉ lộ ở khoảng trống, không che card |
+| Quầng màu + phong cảnh (cành hoa, núi Phú Sĩ, trăng, pháo hoa) | **Sau** nội dung → chỉ lộ ở khoảng trống, không che card |
 | Dây trang trí | Gọn trong ~16px mép trên vùng nội dung |
 | Hạt rơi | Thưa, rõ ở vùng tiêu đề, **mờ dần và tan hẳn trước lưới card** |
 | Vật đặc trưng | Sidebar mở rộng: thẻ cuối sidebar (ẩn khi màn thấp < 700px). Sidebar **thu gọn**: ô mini 48px trên dòng health, vật chính ↔ bạn đồng hành (ông già Noel, đèn ông sao) thay nhau hiện mỗi 6s, tooltip = lời chúc (ẩn khi màn < 600px). **Bấm vào thẻ / ô mini → mở lịch làm việc cả năm**. Màn < 900px: góc phải dưới (không nhận click) |
 
 Chỉ phủ vùng nội dung, không đè sidebar. Hệ điều hành bật **giảm chuyển động** → khung tĩnh.
+
+### Hiệu năng
+
+- Hình nặng (cành hoa, núi, chậu cây…) vẽ **1 lần** thành ảnh rồi dán lại (`bake`); hạt rơi + dây trang trí gộp trong 1 ảnh sprite, vẽ bằng 1–2 lệnh `drawRawAtlas` / khung ([`holiday_art.dart`](lib/holiday/holiday_art.dart)).
+- Chạy theo 1 timer chung ~30 khung/giây (vật ở sidebar ~15), **không** dùng `AnimationController.repeat()`: ticker bắt cả trang vẽ lại 60–144 lần/giây ([`holiday_clock.dart`](lib/holiday/holiday_clock.dart)).
+- Tự dừng khi có dialog che, khi tắt hiệu ứng, khi hệ điều hành bật giảm chuyển động.
+- **Tự giảm khi máy chậm** ([`holiday_quality.dart`](lib/holiday/holiday_quality.dart)): đo số khung thật sự lên màn và thời gian vẽ mỗi khung, từng đợt 2 giây. Kém 3 đợt liền (~10 giây sau khi mở trang) → giảm 1 nấc:
+
+  | Nấc | Chuyển động |
+  |---|---|
+  | Đầy đủ | ~30 khung/giây |
+  | Giảm bớt | ~15 khung/giây, chip không còn vệt sáng |
+  | Đứng yên | Hình tĩnh, không tốn gì thêm (rất chậm → xuống thẳng nấc này) |
+
+  Khi đã giảm, *Giao diện* → *Trang trí* có ghi lý do + nút **Vẫn chạy đầy đủ**. Tab ẩn, máy ngủ, khựng 1 lúc rồi hết → không tính. Bản debug (`flutter run`) không đo; muốn thử thật: chạy `--release` rồi bật CPU throttling trong DevTools của trình duyệt.
 
 ### Xem thử ngày lễ khác (không cần đổi giờ máy)
 
@@ -458,6 +497,10 @@ Chỉ phủ vùng nội dung, không đè sidebar. Hệ điều hành bật **gi
 # Thêm vào URL:  ?holiday=tet   (midAutumn, hungKings, reunification, nationalDay,
 #                                womensDay, vnWomensDay, newYear, christmas, off)
 http://localhost:5000/?holiday=tet
+# Chọn theme:    &style=japan   (phải thuộc ngày lễ đó, xem bảng ở trên)
+http://localhost:5000/?holiday=tet&style=japan
+# Xem mức giảm:  &motion=lite  hoặc  &motion=still
+http://localhost:5000/?holiday=tet&motion=still
 
 # Hoặc khi build / run:
 flutter run -d chrome --web-port=5000 --dart-define=HOLIDAY=midAutumn
@@ -466,5 +509,7 @@ flutter run -d chrome --web-port=5000 --dart-define=HOLIDAY=midAutumn
 ### Sửa / thêm ngày lễ
 
 - **Đổi mốc thời gian:** hàm `_match` trong [`vn_holiday.dart`](lib/holiday/vn_holiday.dart).
-- **Thêm ngày lễ:** thêm 1 giá trị vào enum `VnHoliday` (tên, lời chúc, màu, icon Lucide, kiểu hạt, kiểu dây) + 1 nhánh trong `_match` + 1 nhánh vật đặc trưng trong `HolidayPropPainter.paint` ([`holiday_props.dart`](lib/holiday/holiday_props.dart)).
-- **Độ dày hạt rơi:** hằng `density` trong `_FrontPainter._particles` ([`holiday_decor.dart`](lib/holiday/holiday_decor.dart)) — số càng lớn càng thưa.
+- **Thêm ngày lễ:** thêm 1 giá trị vào enum `VnHoliday` (tên, lời chúc, `themes`) + 1 nhánh trong `_match`.
+- **Thêm / bớt theme của 1 ngày lễ:** sửa danh sách `themes` trong `VnHoliday`; ô chọn trong *Trang trí* tự có.
+- **Thêm theme mới:** viết 1 file `kit_*.dart` kế thừa `HolidayKit` ([`holiday_kit.dart`](lib/holiday/holiday_kit.dart): hạt rơi, dây mép trên, phong cảnh, vật chính, bạn đồng hành) → thêm 1 giá trị vào enum `HolidayTheme` → thêm vào `themes` của ngày lễ.
+- **Độ dày hạt rơi:** biến `density` trong `_FrontPainter._particles` ([`holiday_decor.dart`](lib/holiday/holiday_decor.dart)) — số càng lớn càng thưa.

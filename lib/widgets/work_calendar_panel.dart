@@ -23,6 +23,16 @@ import 'form_ui.dart' show PanelHeader, showDashDialog;
       DayKind.weekly => (bg: context.dash.border, fg: context.dash.text),
     };
 
+/// Nền ngày nghỉ đã qua: còn ám nhẹ màu gốc để vẫn nhận ra loại nghỉ.
+Color _pastBg(BuildContext context, Color bg) => Color.alphaBlend(
+  bg.withValues(alpha: context.isDark ? .26 : .17),
+  context.dash.surface,
+);
+
+/// Chữ ngày đã qua: xám, nhưng vẫn đọc được.
+Color _pastFg(BuildContext context) =>
+    Color.lerp(context.dash.faint, context.dash.muted, .35)!;
+
 const _weekdays = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
 
 String _dm(DateTime d) =>
@@ -113,22 +123,44 @@ class _WorkCalendarPopoverState extends State<WorkCalendarPopover> {
   late final DateTime _today = dateOnly(widget.now ?? DateTime.now());
   late final WorkYear _year = WorkCalendar.yearFor(_today);
 
-  late final int _home = _today.year == _year.year
-      ? _today.month
-      : (_today.year < _year.year ? 1 : 12);
-  late int _month = _home;
+  /// Mở ở tháng hiện tại, kể cả khi năm nay chưa có lịch nghỉ.
+  late final DateTime _home = DateTime(_today.year, _today.month);
+  late DateTime _month = _home;
+
+  /// Chuyển tháng trong khoảng: các năm có lịch + tháng hiện tại.
+  late final DateTime _first = _min(
+    _home,
+    DateTime(WorkCalendar.years.first.year),
+  );
+  late final DateTime _last = _max(
+    _home,
+    DateTime(WorkCalendar.years.last.year, 12),
+  );
+
+  static DateTime _min(DateTime a, DateTime b) => a.isBefore(b) ? a : b;
+  static DateTime _max(DateTime a, DateTime b) => a.isAfter(b) ? a : b;
 
   @override
   Widget build(BuildContext context) {
     final c = context.dash;
     final width = (MediaQuery.sizeOf(context).width - 24).clamp(264.0, 348.0);
-    final items = _year.inMonth(_month).toList();
+    final year = WorkCalendar.of(_month.year);
+    final items = year?.inMonth(_month.month).toList() ?? const <DayOff>[];
+
+    // Tháng trước năm đầu tiên có lịch (cuối 2026): không ghi chú gì.
+    final note = items.isNotEmpty
+        ? null
+        : year != null
+        ? 'Tháng này không có ngày nghỉ lễ / nghỉ công ty.'
+        : _month.year > WorkCalendar.years.last.year
+        ? 'Chưa có lịch nghỉ năm ${_month.year} trên dashboard.'
+        : null;
 
     Widget nav(IconData icon, String tip, int delta) {
-      final target = _month + delta;
+      final target = DateTime(_month.year, _month.month + delta);
       return IconButton(
         tooltip: tip,
-        onPressed: target < 1 || target > 12
+        onPressed: target.isBefore(_first) || target.isAfter(_last)
             ? null
             : () => setState(() => _month = target),
         icon: Icon(icon, size: 17),
@@ -162,7 +194,7 @@ class _WorkCalendarPopoverState extends State<WorkCalendarPopover> {
                   const SizedBox(width: 4),
                   Expanded(
                     child: Text(
-                      'Tháng $_month, ${_year.year}',
+                      'Tháng ${_month.month}, ${_month.year}',
                       style: displayText(
                         size: 15,
                         weight: FontWeight.w700,
@@ -181,9 +213,7 @@ class _WorkCalendarPopoverState extends State<WorkCalendarPopover> {
                           context,
                         ).textTheme.labelLarge?.copyWith(fontSize: 12),
                       ),
-                      child: Text(
-                        _today.year == _year.year ? 'Hôm nay' : 'Tháng $_home',
-                      ),
+                      child: const Text('Hôm nay'),
                     ),
                   nav(LucideIcons.chevronLeft, 'Tháng trước', -1),
                   nav(LucideIcons.chevronRight, 'Tháng sau', 1),
@@ -191,25 +221,26 @@ class _WorkCalendarPopoverState extends State<WorkCalendarPopover> {
               ),
               const SizedBox(height: 6),
               _MonthGrid(
-                year: _year,
+                year: year,
                 month: _month,
                 shift: shift,
                 today: _today,
                 large: true,
               ),
               const SizedBox(height: 10),
-              if (items.isEmpty)
+              if (note != null)
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(4, 4, 4, 6),
+                  padding: const EdgeInsets.fromLTRB(4, 4, 4, 16),
                   child: Text(
-                    'Tháng này không có ngày nghỉ lễ / nghỉ công ty.',
+                    note,
                     style: TextStyle(color: c.muted, fontSize: 12.5),
                   ),
-                )
-              else
+                ),
+              if (items.isNotEmpty) ...[
                 for (final e in items)
                   _OffRow(item: e, shift: shift, today: _today),
-              const SizedBox(height: 10),
+                const SizedBox(height: 10),
+              ],
               const _ShiftSwitch(),
               const SizedBox(height: 8),
               FilledButton.icon(
@@ -293,17 +324,37 @@ class _WorkYearDialogState extends State<WorkYearDialog> {
                 final side = [
                   _CountdownCard(today: _today),
                   const SizedBox(height: 14),
+                  _YearProgress(year: _year, shift: shift, today: _today),
+                  const SizedBox(height: 14),
                   _Summary(year: _year, shift: shift),
                 ];
+                Widget row(DayOff e) => MouseRegion(
+                  onEnter: (_) => _focus.value = e,
+                  onExit: (_) {
+                    if (_focus.value == e) _focus.value = null;
+                  },
+                  child: _OffRow(item: e, shift: shift, today: _today),
+                );
+                // Sắp tới lên đầu; đã qua dồn xuống cuối.
+                bool isPast(DayOff e) => daysBetween(e.to, _today) > 0;
+                final past = _year.items.where(isPast);
                 final list = [
                   for (final e in _year.items)
-                    MouseRegion(
-                      onEnter: (_) => _focus.value = e,
-                      onExit: (_) {
-                        if (_focus.value == e) _focus.value = null;
-                      },
-                      child: _OffRow(item: e, shift: shift, today: _today),
+                    if (!isPast(e)) row(e),
+                  if (past.isNotEmpty) ...[
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(4, 12, 4, 4),
+                      child: Text(
+                        'Đã qua',
+                        style: TextStyle(
+                          color: c.muted,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
                     ),
+                    for (final e in past) row(e),
+                  ],
                 ];
 
                 return Column(
@@ -397,9 +448,11 @@ class _WorkYearDialogState extends State<WorkYearDialog> {
   Widget _monthCard(int m, WorkShift shift) {
     final c = context.dash;
     final current = _today.year == _year.year && _today.month == m;
+    final past = daysBetween(DateTime(_year.year, m + 1), _today) >= 0;
     return Container(
       padding: const EdgeInsets.fromLTRB(9, 9, 9, 7),
       decoration: BoxDecoration(
+        color: past ? c.bg : null,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
           color: current ? c.brand : c.border,
@@ -410,21 +463,34 @@ class _WorkYearDialogState extends State<WorkYearDialog> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: const EdgeInsets.only(left: 5, bottom: 5),
-            child: Text(
-              'Tháng $m',
-              style: displayText(
-                size: 13.5,
-                weight: FontWeight.w700,
-                color: c.text,
-              ),
+            padding: const EdgeInsets.fromLTRB(5, 0, 5, 5),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Tháng $m',
+                    style: displayText(
+                      size: 13.5,
+                      weight: FontWeight.w700,
+                      color: past ? c.muted : c.text,
+                    ),
+                  ),
+                ),
+                if (past)
+                  Icon(
+                    LucideIcons.check,
+                    size: 14,
+                    color: c.muted,
+                    semanticLabel: 'Đã qua',
+                  ),
+              ],
             ),
           ),
           ValueListenableBuilder(
             valueListenable: _focus,
             builder: (context, focus, _) => _MonthGrid(
               year: _year,
-              month: m,
+              month: DateTime(_year.year, m),
               shift: shift,
               today: _today,
               focus: focus,
@@ -443,9 +509,13 @@ class _WorkYearDialogState extends State<WorkYearDialog> {
 /// Lưới T2 → CN. Các ngày nghỉ cùng loại liền nhau nối thành 1 dải màu.
 /// [large] = popover (ô cao, có ngày âm lịch); mặc định = ô nhỏ, đủ 6 hàng để
 /// 12 tháng cao bằng nhau.
+/// Ngày đã qua xám đi; hôm nay có [_TodayMark].
 class _MonthGrid extends StatelessWidget {
-  final WorkYear year;
-  final int month;
+  /// null = năm chưa có lịch nghỉ → chỉ hiện ngày.
+  final WorkYear? year;
+
+  /// Ngày 1 của tháng.
+  final DateTime month;
   final WorkShift shift;
   final DateTime today;
   final bool large;
@@ -465,9 +535,10 @@ class _MonthGrid extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.dash;
-    final lead = DateTime(year.year, month).weekday - 1;
-    final count = DateTime(year.year, month + 1, 0).day;
+    final lead = month.weekday - 1;
+    final count = DateTime(month.year, month.month + 1, 0).day;
     final rows = large ? ((lead + count) / 7).ceil() : 6;
+    final monthPast = !DateTime(month.year, month.month + 1).isAfter(today);
 
     return Column(
       children: [
@@ -479,7 +550,9 @@ class _MonthGrid extends StatelessWidget {
                   child: Text(
                     _weekdays[i],
                     style: TextStyle(
-                      color: _weekendColor(context, i + 1) ?? c.muted,
+                      color: monthPast
+                          ? _pastFg(context)
+                          : _weekendColor(context, i + 1) ?? c.muted,
                       fontSize: large ? 11.5 : 10,
                       fontWeight: FontWeight.w600,
                     ),
@@ -514,24 +587,31 @@ class _MonthGrid extends StatelessWidget {
     if (day < 1 || day > count) return SizedBox(height: h);
 
     final c = context.dash;
-    final date = DateTime(year.year, month, day);
-    final off = year.on(date);
+    final date = DateTime(month.year, month.month, day);
+    final off = year?.on(date);
     final kind = off?.kind(shift);
     final color = kind == null ? null : _kindColor(context, kind);
     final isToday = date == today;
+    // Đang trỏ dòng của ngày này trong danh sách → hiện lại màu gốc.
+    final past = date.isBefore(today) && (off == null || off != focus);
 
     // Ngày kề bên cùng hàng, cùng loại → không bo góc phía đó (nối dải).
     bool joins(int delta) {
       final d = date.add(Duration(hours: 24 * delta + 12)); // tránh lệch DST
       return kind != null &&
-          d.month == month &&
-          year.on(d)?.kind(shift) == kind;
+          d.month == month.month &&
+          year?.on(d)?.kind(shift) == kind;
     }
 
     final radius = Radius.circular(large ? 9 : 7);
     final left = date.weekday != DateTime.monday && joins(-1);
     final right = date.weekday != DateTime.sunday && joins(1);
-    final fg = color?.fg ?? _weekendColor(context, date.weekday) ?? c.text;
+    final fg = past
+        ? _pastFg(context)
+        : color?.fg ??
+              (isToday ? c.onInk : null) ??
+              _weekendColor(context, date.weekday) ??
+              c.text;
 
     final lunar = off != null || large ? VnLunarCalendar.fromSolar(date) : null;
     final lunarText = lunar == null
@@ -544,13 +624,6 @@ class _MonthGrid extends StatelessWidget {
       child: Container(
         height: h,
         margin: const EdgeInsets.symmetric(vertical: 1),
-        // Hôm nay: viền đậm, vẫn thấy khi ô đã tô màu.
-        foregroundDecoration: isToday
-            ? BoxDecoration(
-                borderRadius: BorderRadius.all(radius),
-                border: Border.all(color: c.text, width: 1.8),
-              )
-            : null,
         child: Stack(
           clipBehavior: Clip.none,
           alignment: Alignment.center,
@@ -562,13 +635,17 @@ class _MonthGrid extends StatelessWidget {
                 right: right ? -.7 : 0,
                 child: DecoratedBox(
                   decoration: BoxDecoration(
-                    color: color.bg,
+                    color: past ? _pastBg(context, color.bg) : color.bg,
                     borderRadius: BorderRadius.horizontal(
                       left: left ? Radius.zero : radius,
                       right: right ? Radius.zero : radius,
                     ),
                   ),
                 ),
+              ),
+            if (isToday)
+              Positioned.fill(
+                child: _TodayMark(radius: radius, onColor: color != null),
               ),
             Column(
               mainAxisSize: MainAxisSize.min,
@@ -580,7 +657,7 @@ class _MonthGrid extends StatelessWidget {
                     color: fg,
                     fontSize: large ? 13.5 : 11.5,
                     height: 1.15,
-                    fontWeight: off != null || isToday
+                    fontWeight: (off != null && !past) || isToday
                         ? FontWeight.w700
                         : FontWeight.w500,
                     fontFeatures: const [FontFeature.tabularFigures()],
@@ -591,7 +668,11 @@ class _MonthGrid extends StatelessWidget {
                     lunarText,
                     textScaler: TextScaler.noScaling,
                     style: TextStyle(
-                      color: color?.fg.withValues(alpha: .85) ?? c.muted,
+                      color: past
+                          ? fg
+                          : color != null || isToday
+                          ? fg.withValues(alpha: .85)
+                          : c.muted,
                       fontSize: 9.5,
                       height: 1.15,
                     ),
@@ -603,16 +684,167 @@ class _MonthGrid extends StatelessWidget {
       ),
     );
 
-    if (off != null) {
+    if (off != null || isToday) {
+      final l = lunar ?? VnLunarCalendar.fromSolar(date);
       cell = Tooltip(
-        message:
-            '${_range(date, date)} · ${off.name}\n'
-            '${kind!.description} · Âm lịch ${lunar!.day}/${lunar.month}',
+        message: [
+          [
+            if (isToday) 'Hôm nay',
+            _range(date, date),
+            if (off != null) off.name,
+          ].join(' · '),
+          [
+            if (kind != null) kind.description,
+            'Âm lịch ${l.day}/${l.month}',
+          ].join(' · '),
+        ].join('\n'),
         child: cell,
       );
     }
     return cell;
   }
+}
+
+/// Dấu "hôm nay": ô nền đậm bật ra, rồi một vòng sáng lan 3 nhịp và dừng hẳn
+/// (không chạy mãi → không tốn CPU). [onColor] = ô đã tô màu ngày nghỉ → chỉ
+/// viền kép, giữ nguyên màu loại nghỉ.
+class _TodayMark extends StatefulWidget {
+  final Radius radius;
+  final bool onColor;
+  const _TodayMark({required this.radius, required this.onColor});
+
+  @override
+  State<_TodayMark> createState() => _TodayMarkState();
+}
+
+class _TodayMarkState extends State<_TodayMark>
+    with SingleTickerProviderStateMixin {
+  static const _pulses = 3;
+  late final _ac = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 4200),
+  );
+  late final _pop = CurvedAnimation(
+    parent: _ac,
+    curve: const Interval(0, .1, curve: Curves.easeOutBack),
+  );
+  bool _started = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_started) return;
+    _started = true;
+    if (Motion.reduced(context)) {
+      _ac.value = 1;
+    } else {
+      _ac.forward();
+    }
+  }
+
+  @override
+  void dispose() {
+    _pop.dispose();
+    _ac.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.dash;
+    return RepaintBoundary(
+      child: AnimatedBuilder(
+        animation: _ac,
+        builder: (context, _) => CustomPaint(
+          painter: _TodayPainter(
+            pop: _pop.value,
+            pulse: _ac.value <= .1 || _ac.isCompleted
+                ? null
+                : ((_ac.value - .1) / .9 * _pulses) % 1,
+            radius: widget.radius,
+            onColor: widget.onColor,
+            ink: c.ink,
+            gap: c.surface,
+            glow: c.brand,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _TodayPainter extends CustomPainter {
+  final double pop;
+
+  /// 0 → 1 trong 1 nhịp; null = không vẽ vòng sáng.
+  final double? pulse;
+  final Radius radius;
+  final bool onColor;
+  final Color ink, gap, glow;
+
+  const _TodayPainter({
+    required this.pop,
+    required this.pulse,
+    required this.radius,
+    required this.onColor,
+    required this.ink,
+    required this.gap,
+    required this.glow,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final box = RRect.fromRectAndRadius(Offset.zero & size, radius);
+    final p = pulse;
+    if (p != null) {
+      final t = Curves.easeOutCubic.transform(p);
+      canvas.drawRRect(
+        box.inflate(1 + 7 * t),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.5 * (1 - t) + .5
+          ..color = glow.withValues(alpha: .75 * (1 - t)),
+      );
+    }
+
+    if (onColor) {
+      final line = Paint()..style = PaintingStyle.stroke;
+      canvas.drawRRect(
+        box.deflate(2.6),
+        line
+          ..strokeWidth = 1.4
+          ..color = gap,
+      );
+      canvas.drawRRect(
+        box.deflate(1),
+        line
+          ..strokeWidth = 2
+          ..color = ink,
+      );
+    } else {
+      final s = .7 + .3 * pop;
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromCenter(
+            center: size.center(Offset.zero),
+            width: size.width * s,
+            height: size.height * s,
+          ),
+          radius,
+        ),
+        Paint()..color = ink,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_TodayPainter old) =>
+      old.pop != pop ||
+      old.pulse != pulse ||
+      old.onColor != onColor ||
+      old.ink != ink ||
+      old.gap != gap ||
+      old.glow != glow;
 }
 
 // ============================================================
@@ -703,6 +935,163 @@ class _CountdownCard extends StatelessWidget {
 }
 
 // ============================================================
+// TIẾN ĐỘ NĂM
+// ============================================================
+
+/// Hôm nay + thanh thời gian cả năm: phần đã qua được tô, vạch màu = kỳ nghỉ.
+class _YearProgress extends StatelessWidget {
+  final WorkYear year;
+  final WorkShift shift;
+  final DateTime today;
+  const _YearProgress({
+    required this.year,
+    required this.shift,
+    required this.today,
+  });
+
+  static const _names = [
+    'Thứ Hai',
+    'Thứ Ba',
+    'Thứ Tư',
+    'Thứ Năm',
+    'Thứ Sáu',
+    'Thứ Bảy',
+    'Chủ Nhật',
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.dash;
+    final wait = daysBetween(today, DateTime(year.year));
+    final done = year.elapsed(today);
+    final left = year.remaining(shift, today);
+    final p = done / year.length;
+    final small = TextStyle(color: c.muted, fontSize: 12, height: 1.35);
+
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 11, 14, 11),
+      decoration: BoxDecoration(
+        color: c.surface,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: c.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('Hôm nay', style: small),
+          Text(
+            '${_names[today.weekday - 1]}, ${_dm(today)}/${today.year}',
+            style: displayText(
+              size: 15,
+              weight: FontWeight.w700,
+              color: c.text,
+              height: 1.35,
+            ),
+          ),
+          const SizedBox(height: 10),
+          TweenAnimationBuilder(
+            tween: Tween<double>(begin: 0, end: p),
+            duration: Motion.of(context, const Duration(milliseconds: 900)),
+            curve: Curves.easeOutCubic,
+            builder: (context, v, _) => CustomPaint(
+              size: const Size(double.infinity, 16),
+              painter: _YearBarPainter(
+                value: v,
+                track: c.border,
+                fill: c.muted,
+                knob: c.ink,
+                gap: c.surface,
+                marks: [
+                  for (final e in year.items)
+                    if (e.kind(shift) != DayKind.weekly)
+                      (
+                        from:
+                            daysBetween(DateTime(year.year), e.from) /
+                            year.length,
+                        to:
+                            (daysBetween(DateTime(year.year), e.to) + 1) /
+                            year.length,
+                        color: _kindColor(context, e.kind(shift)).bg,
+                      ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 7),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  wait > 0
+                      ? 'Còn $wait ngày đến năm ${year.year}'
+                      : done == year.length
+                      ? 'Đã hết năm ${year.year}'
+                      : 'Đã qua ${(p * 100).floor()}% năm',
+                  style: small,
+                ),
+              ),
+              Text(
+                wait > 0 ? '$left ngày nghỉ' : 'Còn $left ngày nghỉ',
+                style: small.copyWith(
+                  color: c.text,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _YearBarPainter extends CustomPainter {
+  final double value;
+  final Color track, fill, knob, gap;
+  final List<({double from, double to, Color color})> marks;
+
+  const _YearBarPainter({
+    required this.value,
+    required this.track,
+    required this.fill,
+    required this.knob,
+    required this.gap,
+    required this.marks,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final cy = size.height / 2;
+    final paint = Paint();
+    RRect bar(double l, double r, double h) =>
+        RRect.fromLTRBR(l, cy - h / 2, r, cy + h / 2, Radius.circular(h / 2));
+
+    canvas.drawRRect(bar(0, size.width, 6), paint..color = track);
+    final x = size.width * value;
+    if (x > 0) canvas.drawRRect(bar(0, x, 6), paint..color = fill);
+
+    for (final m in marks) {
+      // Kỳ nghỉ 1 ngày chỉ rộng <1px → nới tối thiểu 3px cho dễ thấy.
+      final l = (size.width * m.from).clamp(0.0, size.width - 3);
+      final w = (size.width * (m.to - m.from)).clamp(3.0, size.width);
+      canvas.drawRRect(
+        RRect.fromLTRBR(l, cy - 6, l + w, cy + 6, const Radius.circular(1.5)),
+        paint..color = m.color,
+      );
+    }
+
+    if (value > 0 && value < 1) {
+      final at = Offset(x.clamp(7.0, size.width - 7), cy);
+      canvas.drawCircle(at, 7.5, paint..color = gap);
+      canvas.drawCircle(at, 5.5, paint..color = knob);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_YearBarPainter old) => true;
+}
+
+// ============================================================
 // TỔNG HỢP (kiêm chú thích màu)
 // ============================================================
 
@@ -790,9 +1179,10 @@ class _OffRow extends StatelessWidget {
     final c = context.dash;
     final kind = item.kind(shift);
     final past = daysBetween(item.to, today) > 0;
+    final bar = _kindColor(context, kind).bg;
 
-    return Opacity(
-      opacity: past ? .55 : 1,
+    return Semantics(
+      label: past ? 'Đã qua' : null,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 5),
         child: Row(
@@ -801,7 +1191,7 @@ class _OffRow extends StatelessWidget {
               width: 4,
               height: 32,
               decoration: BoxDecoration(
-                color: _kindColor(context, kind).bg,
+                color: past ? _pastBg(context, bar) : bar,
                 borderRadius: BorderRadius.circular(2),
               ),
             ),
@@ -813,9 +1203,9 @@ class _OffRow extends StatelessWidget {
                   Text(
                     item.name,
                     style: TextStyle(
-                      color: c.text,
+                      color: past ? c.muted : c.text,
                       fontSize: 13,
-                      fontWeight: FontWeight.w600,
+                      fontWeight: past ? FontWeight.w500 : FontWeight.w600,
                       height: 1.3,
                     ),
                   ),
@@ -825,7 +1215,7 @@ class _OffRow extends StatelessWidget {
                       if (kind.label != item.name) kind.label,
                     ].join(' · '),
                     style: TextStyle(
-                      color: c.muted,
+                      color: past ? _pastFg(context) : c.muted,
                       fontSize: 12,
                       height: 1.35,
                     ),
@@ -838,11 +1228,15 @@ class _OffRow extends StatelessWidget {
               Text(
                 '${item.days} ngày',
                 style: TextStyle(
-                  color: c.textSoft,
+                  color: past ? c.muted : c.textSoft,
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
                 ),
               ),
+            ],
+            if (past) ...[
+              const SizedBox(width: 8),
+              Icon(LucideIcons.check, size: 14, color: c.muted),
             ],
           ],
         ),

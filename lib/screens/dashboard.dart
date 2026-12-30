@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 
 import '../calendar/work_calendar.dart' show dateOnly;
 import '../holiday/holiday_decor.dart';
+import '../holiday/holiday_quality.dart';
 import '../models/submission.dart';
 import '../models/website.dart';
 import '../services/auth_store.dart';
@@ -520,6 +521,7 @@ class _DashboardState extends State<Dashboard>
     // Tạm dừng auto-refresh khi tab bị ẩn; quay lại thì check nếu đã quá hạn.
     _visibilitySub = html.document.onVisibilityChange.listen((_) {
       if (html.document.hidden == true) return;
+      HolidayQuality.settle();
       final last = store.lastRun;
       if (last == null || DateTime.now().difference(last) >= _refreshInterval) {
         _refresh(manual: false);
@@ -1006,16 +1008,18 @@ class _DashboardState extends State<Dashboard>
     Widget sidebar({required bool compact}) => ListenableBuilder(
       key: _tk.sidebar,
       listenable: store,
-      builder: (context, _) => Sidebar(
-        departments: _deptHealth(),
-        selected: selectedDepartment,
-        online: all.where((w) => _st(w).isReachable).length,
-        total: all.length,
-        compact: compact,
-        collapsed: _sidebarCollapsed,
-        onToggleCollapsed: _toggleSidebar,
-        onSelect: _selectDept,
-        actions: compact ? actions(compact: width < Bp.phone) : null,
+      builder: (context, _) => HolidayColors(
+        child: Sidebar(
+          departments: _deptHealth(),
+          selected: selectedDepartment,
+          online: all.where((w) => _st(w).isReachable).length,
+          total: all.length,
+          compact: compact,
+          collapsed: _sidebarCollapsed,
+          onToggleCollapsed: _toggleSidebar,
+          onSelect: _selectDept,
+          actions: compact ? actions(compact: width < Bp.phone) : null,
+        ),
       ),
     );
 
@@ -1138,13 +1142,16 @@ class _DashboardState extends State<Dashboard>
 
     return Padding(
       padding: EdgeInsets.fromLTRB(pad, 14, pad, 0),
-      // Cùng kiểu khung phòng ban: viền đen (Light) / trắng (Dark), bo 16.
-      child: Container(
-        key: _tk.frequent,
-        padding: const EdgeInsets.fromLTRB(11, 9, 11, 11),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: c.text),
+      // Cùng kiểu khung phòng ban: viền ám nhẹ màu theme, bo 16.
+      child: ThemeTint(
+        builder: (context, tint, child) => Container(
+          key: _tk.frequent,
+          padding: const EdgeInsets.fromLTRB(11, 9, 11, 11),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: tint.frame),
+          ),
+          child: child,
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1307,16 +1314,18 @@ class _DashboardState extends State<Dashboard>
           onChanged: _onSearchChanged,
         ),
       ),
-      _Segmented(
-        key: _tk.filter,
-        value: statusFilter,
-        expand: expand,
-        onChanged: (v) => setState(() => statusFilter = v),
-        items: [
-          (StatusFilter.all, 'All', nAll),
-          (StatusFilter.online, 'Online', nOn),
-          (StatusFilter.offline, 'Offline', nOff),
-        ],
+      HolidayColors(
+        child: _Segmented(
+          key: _tk.filter,
+          value: statusFilter,
+          expand: expand,
+          onChanged: (v) => setState(() => statusFilter = v),
+          items: [
+            (StatusFilter.all, 'All', nAll),
+            (StatusFilter.online, 'Online', nOn),
+            (StatusFilter.offline, 'Offline', nOff),
+          ],
+        ),
       ),
     ];
   }
@@ -1609,18 +1618,20 @@ class _PackedGroups extends StatelessWidget {
     int span,
     double blockW,
   ) {
-    final c = context.dash;
     final lines = (sites.length / span).ceil();
     // Trừ lề trong + viền 1px mỗi bên.
     final inner = blockW - framePad * 2 - 2;
     final cardW = (inner - gap * (span - 1)) / span;
 
-    return Container(
-      padding: const EdgeInsets.fromLTRB(framePad, 9, framePad, framePad),
-      decoration: BoxDecoration(
-        // Không dùng màu phòng ban: chỉ viền đen (Light) / trắng (Dark).
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: c.text),
+    return ThemeTint(
+      builder: (context, tint, child) => Container(
+        padding: const EdgeInsets.fromLTRB(framePad, 9, framePad, framePad),
+        decoration: BoxDecoration(
+          // Không dùng màu phòng ban: viền chỉ ám nhẹ màu theme.
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: tint.frame),
+        ),
+        child: child,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1734,15 +1745,17 @@ class _Header extends StatelessWidget {
               Row(
                 children: [
                   Flexible(
-                    child: Text(
-                      'Website Dashboard',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: displayText(
-                        size: Bp.isTiny(context) ? 18 : 21,
-                        weight: FontWeight.w700,
-                        color: c.text,
-                        letterSpacing: -.3,
+                    child: ThemeTint(
+                      builder: (context, tint, _) => Text(
+                        'Website Dashboard',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: displayText(
+                          size: Bp.isTiny(context) ? 18 : 21,
+                          weight: FontWeight.w700,
+                          color: tint.title,
+                          letterSpacing: -.3,
+                        ),
                       ),
                     ),
                   ),
@@ -1988,10 +2001,29 @@ class _CalendarButton extends StatefulWidget {
 
 class _CalendarButtonState extends State<_CalendarButton> {
   final _menu = MenuController();
+  late DateTime _today = dateOnly(DateTime.now());
+
+  /// Dashboard hay mở qua đêm → sang ngày mới thì đổi số trên icon + ô hôm nay.
+  late final _dayCheck = Timer.periodic(const Duration(minutes: 1), (_) {
+    final now = dateOnly(DateTime.now());
+    if (now != _today) setState(() => _today = now);
+  });
+
+  @override
+  void initState() {
+    super.initState();
+    _dayCheck;
+  }
+
+  @override
+  void dispose() {
+    _dayCheck.cancel();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    final today = dateOnly(DateTime.now());
+    final today = _today;
     return MenuAnchor(
       controller: _menu,
       alignmentOffset: const Offset(0, 8),

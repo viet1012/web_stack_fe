@@ -58,6 +58,28 @@ void main() {
     expect(at(DateTime(2027, 11, 25)), null);
   });
 
+  test('ngày đã qua và ngày nghỉ còn lại', () {
+    final y = WorkCalendar.of(2027)!;
+    expect(WorkCalendar.of(2026), isNull);
+    expect(y.length, 365);
+
+    expect(y.elapsed(DateTime(2026, 12, 29)), 0);
+    expect(y.elapsed(DateTime(2027, 1, 1)), 0);
+    expect(y.elapsed(DateTime(2027, 12, 31)), 364);
+    expect(y.elapsed(DateTime(2028, 1, 5)), 365);
+
+    int left(DateTime d, [WorkShift s = WorkShift.dayA]) => y.remaining(s, d);
+    for (final s in WorkShift.values) {
+      final total = y.summary(s).values.fold(0, (a, b) => a + b);
+      expect(left(DateTime(2026, 12, 29), s), total);
+    }
+    expect(left(DateTime(2027, 1, 1)), 19);
+    expect(left(DateTime(2027, 1, 2)), 18);
+    expect(left(DateTime(2027, 2, 6)), 16); // qua 01/01, 04/02, 05/02
+    expect(left(DateTime(2027, 11, 24)), 1);
+    expect(left(DateTime(2027, 11, 25)), 0);
+  });
+
   test('âm lịch khớp trang lịch (29 Chạp = 05/02, mùng 1 = 06/02)', () {
     expect(
       VnLunarCalendar.fromSolar(DateTime(2027, 2, 5)),

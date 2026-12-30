@@ -189,7 +189,14 @@ class DashColors extends ThemeExtension<DashColors> {
   );
 
   @override
-  DashColors copyWith({Color? accent}) => DashColors(
+  DashColors copyWith({
+    Color? accent,
+    Color? ink,
+    Color? onInk,
+    Color? navActive,
+    Color? brand,
+    Color? onBrand,
+  }) => DashColors(
         bg: bg,
         surface: surface,
         surface2: surface2,
@@ -205,11 +212,11 @@ class DashColors extends ThemeExtension<DashColors> {
         textSoft: textSoft,
         faint: faint,
         hostText: hostText,
-        ink: ink,
-        onInk: onInk,
-        navActive: navActive,
-        brand: brand,
-        onBrand: onBrand,
+        ink: ink ?? this.ink,
+        onInk: onInk ?? this.onInk,
+        navActive: navActive ?? this.navActive,
+        brand: brand ?? this.brand,
+        onBrand: onBrand ?? this.onBrand,
       );
 
   @override
