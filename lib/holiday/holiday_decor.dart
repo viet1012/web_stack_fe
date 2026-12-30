@@ -8,6 +8,7 @@ import '../theme/dash_theme.dart';
 import '../theme/responsive.dart';
 import 'holiday_art.dart';
 import 'holiday_clock.dart';
+import 'holiday_fireworks.dart';
 import 'holiday_kit.dart';
 import 'holiday_props.dart';
 import 'holiday_quality.dart';
@@ -256,7 +257,7 @@ class HolidayLayers extends StatelessWidget {
               IgnorePointer(
                 child: RepaintBoundary(
                   child: CustomPaint(
-                    painter: _FireworksPainter(dark: dark, run: run),
+                    painter: FireworksPainter(dark: dark, run: run),
                   ),
                 ),
               ),
@@ -586,80 +587,6 @@ class _BackdropPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _BackdropPainter old) =>
       old.theme != theme || old.dark != dark;
-}
-
-/// Pháo hoa nhỏ ở nửa trên trang (theme "Pháo hoa").
-class _FireworksPainter extends CustomPainter {
-  final bool dark;
-  _FireworksPainter({required this.dark, required bool run})
-    : super(repaint: run ? HolidayClock.fast : null);
-
-  static const _palette = [
-    Color(0xFFFFD54F),
-    Color(0xFFFF6E9C),
-    Color(0xFF64FFDA),
-    Color(0xFF82B1FF),
-    Color(0xFFFFAB40),
-  ];
-
-  @override
-  void paint(Canvas c, Size size) {
-    const slot = 2.6; // giây / 1 quả
-    const rays = 22;
-    final t = HolidayClock.seconds;
-    final now = (t / slot).floor();
-    final k = dark ? 1.0 : .8;
-    for (var s = now - 1; s <= now; s++) {
-      if (_hash(s, 1) < .35) continue; // khoảng lặng ngẫu nhiên
-      final f = (t - s * slot) / (slot * 1.6);
-      if (f < 0 || f > 1) continue;
-      final center = Offset(
-        size.width * (.12 + .78 * _hash(s, 2)),
-        60 + 150 * _hash(s, 3),
-      );
-      final color = _palette[(_hash(s, 4) * _palette.length).floor()];
-      final radius = 28 + 26 * _hash(s, 5);
-      final e = 1 - math.pow(1 - f, 3).toDouble();
-      final alpha = math.pow(1 - f, 1.6).toDouble() * k;
-      final spin = _hash(s, 6) * 2;
-      final tails = Path();
-      final heads = <Offset>[];
-      for (var i = 0; i < rays; i++) {
-        final a = i * 2 * math.pi / rays + spin;
-        final len = radius * (i.isEven ? 1 : .68);
-        final dir = Offset(math.cos(a), math.sin(a));
-        final head = center + dir * len * e + Offset(0, f * f * 14);
-        final tail = center + dir * len * e * .66 + Offset(0, f * f * 9);
-        tails
-          ..moveTo(tail.dx, tail.dy)
-          ..lineTo(head.dx, head.dy);
-        heads.add(head);
-      }
-      c.drawPath(
-        tails,
-        Paint()
-          ..color = color.withValues(alpha: .5 * alpha)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.1
-          ..strokeCap = StrokeCap.round,
-      );
-      c.drawPoints(
-        ui.PointMode.points,
-        heads,
-        Paint()
-          ..color = Color.lerp(
-            color,
-            Colors.white,
-            .5,
-          )!.withValues(alpha: alpha)
-          ..strokeWidth = 2.6
-          ..strokeCap = StrokeCap.round,
-      );
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _FireworksPainter old) => old.dark != dark;
 }
 
 // ============================================================
