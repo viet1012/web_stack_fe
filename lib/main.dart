@@ -5,7 +5,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'calendar/work_calendar.dart';
 import 'holiday/vn_holiday.dart';
-import 'screens/dashboard.dart';
+import 'screens/dashboard/dashboard.dart';
 import 'theme/dash_theme.dart';
 import 'widgets/dash_ui.dart' show messengerKey;
 import 'widgets/theme_curtain.dart';
