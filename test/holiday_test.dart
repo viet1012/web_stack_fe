@@ -57,6 +57,18 @@ void main() {
     expect(VnHoliday.tet.chipLabel(DateTime(2027, 1, 30)), 'Tết Đinh Mùi');
   });
 
+  test('27/7 và 24/11: đúng 2 ngày, đúng theme', () {
+    VnHoliday? on(int m, int d) =>
+        VnHolidayCalendar.holidayOn(DateTime(2027, m, d));
+    for (final (h, m, d, theme) in const [
+      (VnHoliday.remembranceDay, 7, 27, HolidayTheme.triAn),
+      (VnHoliday.cultureDay, 11, 24, HolidayTheme.diSan),
+    ]) {
+      expect([for (var i = -2; i <= 1; i++) on(m, d + i)], [null, h, h, null]);
+      expect(h.themes, [theme]);
+    }
+  });
+
   test('năm in trên vật trang trí', () {
     int year(int y, int m, int d) =>
         VnHolidayCalendar.newYearOf(DateTime(y, m, d));

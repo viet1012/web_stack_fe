@@ -6,9 +6,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'holiday_kit.dart';
 import 'holiday_quality.dart';
+import 'kit_di_san.dart';
 import 'kit_lang_que.dart';
 import 'kit_mua_lan.dart';
 import 'kit_pho_hoi.dart';
+import 'kit_tri_an.dart';
 import 'vn_lunar_calendar.dart';
 
 /// Kiểu hạt rơi / bay trên màn hình.
@@ -96,6 +98,20 @@ enum HolidayTheme {
     secondary: Color(0xFFF2A65A),
     icon: LucideIcons.wheat,
     kit: LangQueKit(),
+  ),
+  triAn(
+    label: 'Tri ân',
+    primary: Color(0xFFD08F3C),
+    secondary: Color(0xFFE88AA8),
+    icon: LucideIcons.flame,
+    kit: TriAnKit(),
+  ),
+  diSan(
+    label: 'Di sản',
+    primary: Color(0xFF1F9388),
+    secondary: Color(0xFFE0A94E),
+    icon: LucideIcons.landmark,
+    kit: DiSanKit(),
   ),
   fireworks(
     label: 'Pháo hoa',
@@ -224,6 +240,16 @@ enum VnHoliday {
     label: 'Quốc Khánh 2/9',
     greeting: 'Mừng Quốc khánh nước CHXHCN Việt Nam!',
     themes: [HolidayTheme.national],
+  ),
+  remembranceDay(
+    label: 'Tri ân 27/7',
+    greeting: 'Đời đời nhớ ơn các Anh hùng Liệt sĩ, thương binh.',
+    themes: [HolidayTheme.triAn],
+  ),
+  cultureDay(
+    label: 'Ngày Văn hóa 24/11',
+    greeting: 'Gìn giữ bản sắc, tự hào văn hóa Việt Nam!',
+    themes: [HolidayTheme.diSan],
   ),
   womensDay(
     label: 'Quốc tế Phụ nữ 8/3',
@@ -412,6 +438,8 @@ abstract final class VnHolidayCalendar {
     VnHoliday.hungKings => !l.leap && l.month == 3 && l.day >= 9 && l.day <= 10,
     VnHoliday.reunification => _inSolar(d, (4, 28), (5, 1)),
     VnHoliday.nationalDay => _inSolar(d, (8, 31), (9, 2)),
+    VnHoliday.remembranceDay => _inSolar(d, (7, 26), (7, 27)),
+    VnHoliday.cultureDay => _inSolar(d, (11, 23), (11, 24)),
     VnHoliday.womensDay => _inSolar(d, (3, 7), (3, 8)),
     VnHoliday.vnWomensDay => _inSolar(d, (10, 19), (10, 20)),
     VnHoliday.newYear => _inSolar(d, (12, 28), (1, 3)),

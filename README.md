@@ -149,6 +149,8 @@ lib/
 │   ├── holiday_art.dart          # Hoa, cành, núi Phú Sĩ, sóng; vẽ sẵn thành ảnh + gộp sprite
 │   ├── holiday_kit.dart          # Khung cho 1 bộ hình riêng (mỗi theme 1 file)
 │   ├── kit_mua_lan.dart, kit_pho_hoi.dart, kit_lang_que.dart   # Theme Múa lân, Phố hội, Làng quê
+│   ├── kit_tri_an.dart, kit_di_san.dart   # Theme Tri ân (27/7), Di sản (24/11)
+│   ├── kit_tools.dart            # Công cụ vẽ + hoa sen dùng chung cho kit
 │   ├── holiday_decor.dart        # Chip header, quầng màu, hạt rơi, dây trang trí
 │   └── holiday_props.dart        # Vật đặc trưng vẽ bằng Canvas (cây thông, ông già Noel, chậu mai…)
 ├── screens/
@@ -442,8 +444,10 @@ Dashboard **tự đổi giao diện** theo ngày lễ Việt Nam (+ Noel) — kh
 | Trung thu | 10/8 → 15/8 | Âm | Lồng đèn bay lên | Lồng đèn cam | Bánh trung thu, ấm trà, đèn ông sao + trăng rằm |
 | Quốc tế Phụ nữ | 7/3 → 8/3 | Dương | Cánh hoa hồng | — | Bình hoa hồng, hộp quà |
 | 30/4 – 1/5 | 28/4 → 1/5 | Dương | Sao vàng + giấy đỏ | Cờ đuôi nheo | Cột cờ, chậu sen |
+| Thương binh Liệt sĩ (27/7) | 26/7 → 27/7 | Dương | Cánh sen, đốm sáng (thưa) | Đèn hoa sen, nụ sen | Đèn hoa đăng, nến (nền: đài tưởng niệm, hàng tùng, sông thả đèn, đầm sen) |
 | Quốc khánh | 31/8 → 2/9 | Dương | Sao vàng + giấy đỏ | Cờ đuôi nheo | Cột cờ, chậu sen |
 | Phụ nữ Việt Nam | 19/10 → 20/10 | Dương | Cánh hoa hồng | — | Bình hoa hồng, hộp quà |
+| Ngày Văn hóa (24/11) | 23/11 → 24/11 | Dương | Cánh sen, mặt trời Đông Sơn, vụn vàng | Nón lá, quạt giấy, nút thắt | Trống đồng có chim Lạc xoay, đàn nguyệt (nền: Khuê Văn Các, bia tiến sĩ, thuyền Đông Sơn, dải hoa văn) |
 | Noel | 1/12 → 27/12 | Dương | Tuyết | Bóng đèn nhấp nháy | Cây thông, hộp quà, ông già Noel vẫy tay |
 | Tết dương lịch — **Bình minh** (mặc định) | 28/12 → 3/1 | Dương | Cánh anh đào, vụn vàng | Dây thừng shimenawa, giấy shide, hoa mơ, đèn chochin | Kadomatsu + thẻ gỗ ghi năm, daruma lắc lư (nền: núi Phú Sĩ, mặt trời đỏ, sóng seigaiha, cành mơ) |
 | Tết dương lịch — **Pháo hoa** | 28/12 → 3/1 | Dương | Giấy kim tuyến | Bóng đèn nhấp nháy | Chùm bóng bay, số năm mạ vàng + pháo hoa |
@@ -458,8 +462,10 @@ Dashboard **tự đổi giao diện** theo ngày lễ Việt Nam (+ Noel) — kh
 | Tết dương lịch | Bình minh, Pháo hoa, Mai đào, Múa lân, Phố hội, Làng quê |
 | Tết Nguyên Đán | Mai đào, Múa lân, Phố hội, Làng quê, Bình minh |
 | Giỗ Tổ, 30/4 – 1/5, Quốc khánh | Quốc lễ |
+| Thương binh Liệt sĩ 27/7 | Tri ân |
 | Trung thu | Trung thu |
 | 8/3, 20/10 | Hoa hồng |
+| Ngày Văn hóa 24/11 | Di sản |
 | Noel | Giáng sinh |
 
 - Trùng nhau → ưu tiên theo thứ tự enum `VnHoliday` (Tết trước).
@@ -497,7 +503,8 @@ Chỉ phủ vùng nội dung, không đè sidebar. Hệ điều hành bật **gi
 
 ```bash
 # Thêm vào URL:  ?holiday=tet   (midAutumn, hungKings, reunification, nationalDay,
-#                                womensDay, vnWomensDay, newYear, christmas, off)
+#                                womensDay, vnWomensDay, remembranceDay, cultureDay,
+#                                newYear, christmas, off)
 http://localhost:5000/?holiday=tet
 # Chọn theme:    &style=japan   (phải thuộc ngày lễ đó, xem bảng ở trên)
 http://localhost:5000/?holiday=tet&style=japan
