@@ -419,7 +419,8 @@ Card bọc `RepaintBoundary` → hover 1 card không repaint cả lưới.
 ## 10. Lưu ý & việc còn tồn đọng
 
 - [ ] **Gỡ khối debug** trong [`main.dart`](lib/main.dart): `FlutterError.onError = … forceReport: true` (in đầy đủ mọi lỗi, chỉ chạy ở debug).
-- [ ] Màn trắng loé lên khi **tải lại trang** ở Dark (trình duyệt hiện nền trắng trước khi Flutter tải xong) — có thể sửa bằng nền tối trong `web/index.html`.
+- **Màn hình chờ** khi mở / tải lại trang nằm trong [`web/index.html`](web/index.html) (logo IT PRO, nền theo Sáng/Tối đã lưu), tự ẩn khi Flutter vẽ xong khung đầu; quá 20 giây → hiện nút *Tải lại*. Đổi màu nền trong `DashColors` → sửa cả ở đó.
+- Rời tab lâu, quay lại thấy trang tải lại: trình duyệt đã dọn tab để tiết kiệm RAM (Memory Saver / Sleeping tabs), không phải lỗi app. Kiểm tra: Console → `document.wasDiscarded`.
 - [ ] Dialog Preview chưa rà kỹ ở Dark.
 - [ ] Xoá các widget cũ không dùng (xem [mục 4](#4-cấu-trúc-thư-mục)).
 - Nếu bản **release** vẫn lag: Chrome DevTools → **Performance** → ghi lại thao tác → xem frame dài.
