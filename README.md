@@ -388,6 +388,7 @@ Thêm icon: sửa `kSiteIcons` (và `_byName` nếu muốn tự đoán) trong [`
 | `flutter.dash.lastSeen.v2` | Lần cuối mỗi site online |
 | `flutter.workcal.shift` | Ca đang chọn khi xem lịch làm việc: `dayA` (Hành chính & Ca A) / `b` (Ca B) |
 | `flutter.holiday_effects_off` | `true` = người dùng đã tắt trang trí ngày lễ (bấm chip ngày lễ ở header) |
+| `flutter.holiday_backdrop_off` | `true` = đã tắt riêng hình nền trang trí (dây, hạt rơi, sidebar vẫn còn) |
 | `flutter.holiday_theme.<ngày lễ>` | Theme trang trí đã chọn cho dịp đó, vd. `flutter.holiday_theme.newYear` = `fireworks` |
 | `flutter.holiday_motion` | Mức đã tự giảm + ngày, vd. `lite@2027-01-30` (hết ngày thì thử lại mức đầy đủ) |
 | `flutter.holiday_motion_always` | `true` = người dùng chọn *Vẫn chạy đầy đủ*, không tự giảm |
@@ -449,7 +450,7 @@ Dashboard **tự đổi giao diện** theo ngày lễ Việt Nam (+ Noel) — kh
 | Tết (cả hai) — **Phố hội** | 2 dịp Tết | | Hoa giấy, đốm sáng | Lồng đèn nhiều màu, hoa giấy | Giàn lồng đèn, cô gái áo dài (nền: phố cổ, Chùa Cầu, sông hoa đăng, thuyền) |
 | Tết (cả hai) — **Làng quê** | 2 dịp Tết | | Lá tre, cánh + bông đào | Bánh chưng, câu đối, cá chép, đèn trên dây tre | Nồi bánh chưng trên bếp lửa, cây nêu (nền: cổng làng, nhà tranh, ruộng lúa, trâu, luỹ tre) |
 
-- **Chọn theme:** nút *Giao diện* → *Trang trí*. Danh sách **tự đổi theo ngày lễ đang diễn ra** (bảng dưới) + công tắc bật / tắt cho mọi ngày lễ. Dưới các ô có ghi khoảng ngày và dịp lễ kế tiếp. Lựa chọn nhớ riêng từng dịp; ngày thường không trang trí nên không có ô nào.
+- **Chọn theme:** nút *Giao diện* → *Trang trí*. Danh sách **tự đổi theo ngày lễ đang diễn ra** (bảng dưới) + công tắc bật / tắt cho mọi ngày lễ. Dưới các ô có ghi khoảng ngày và dịp lễ kế tiếp. Công tắc **Hình nền** tắt riêng phong cảnh sau các card. Lựa chọn nhớ riêng từng dịp; ngày thường không trang trí nên không có ô nào.
 
 | Ngày lễ | Theme trong *Trang trí* (đầu tiên = mặc định) |
 |---|---|

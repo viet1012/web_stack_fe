@@ -165,22 +165,10 @@ class _HolidayPicker extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 8),
-                Semantics(
+                _MiniSwitch(
                   label: 'Bật trang trí',
-                  child: SizedBox(
-                    height: 22,
-                    child: FittedBox(
-                      child: Switch(
-                        value: on,
-                        onChanged: HolidayController.setEffects,
-                        activeThumbColor: c.onBrand,
-                        activeTrackColor: c.brand,
-                        inactiveThumbColor: c.muted,
-                        inactiveTrackColor: c.surface2,
-                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      ),
-                    ),
-                  ),
+                  value: on,
+                  onChanged: HolidayController.setEffects,
                 ),
               ],
             ),
@@ -207,6 +195,10 @@ class _HolidayPicker extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 8),
+              if (on) ...[
+                _BackdropRow(value: HolidayController.backdrop.value),
+                const SizedBox(height: 8),
+              ],
             ],
             Text(
               on ? _note(h) : 'Đang tắt trang trí cho mọi ngày lễ.',
@@ -220,6 +212,58 @@ class _HolidayPicker extends StatelessWidget {
           ],
         );
       },
+    );
+  }
+}
+
+/// Bật / tắt riêng hình nền sau các card. Bấm cả hàng cũng được.
+class _BackdropRow extends StatelessWidget {
+  final bool value;
+  const _BackdropRow({required this.value});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.dash;
+    return Tooltip(
+      message:
+          'Hình nền phía sau các card. Tắt đi vẫn còn dây trang trí và '
+          'hạt rơi.',
+      child: Material(
+        color: c.surface2,
+        borderRadius: BorderRadius.circular(10),
+        child: InkWell(
+          onTap: () => HolidayController.setBackdrop(!value),
+          borderRadius: BorderRadius.circular(10),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            child: Row(
+              children: [
+                Icon(
+                  value ? LucideIcons.image : LucideIcons.imageOff,
+                  size: 15,
+                  color: c.muted,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Hình nền',
+                    style: TextStyle(
+                      color: c.text,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ),
+                _MiniSwitch(
+                  label: 'Bật hình nền',
+                  value: value,
+                  onChanged: HolidayController.setBackdrop,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -307,6 +351,39 @@ class _MotionNote extends StatelessWidget {
 // ------------------------------------------------------------
 // DÙNG CHUNG
 // ------------------------------------------------------------
+
+class _MiniSwitch extends StatelessWidget {
+  final String label;
+  final bool value;
+  final ValueChanged<bool> onChanged;
+  const _MiniSwitch({
+    required this.label,
+    required this.value,
+    required this.onChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.dash;
+    return Semantics(
+      label: label,
+      child: SizedBox(
+        height: 22,
+        child: FittedBox(
+          child: Switch(
+            value: value,
+            onChanged: onChanged,
+            activeThumbColor: c.onBrand,
+            activeTrackColor: c.brand,
+            inactiveThumbColor: c.muted,
+            inactiveTrackColor: c.surface2,
+            materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          ),
+        ),
+      ),
+    );
+  }
+}
 
 class _SectionLabel extends StatelessWidget {
   final String text;

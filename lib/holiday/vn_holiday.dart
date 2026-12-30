@@ -428,6 +428,7 @@ class _Off {
 /// - [holiday]: ngày lễ hiện tại, tự kiểm tra lại mỗi 5 phút (qua nửa đêm
 ///   khi tab vẫn mở → đổi giao diện mà không cần reload).
 /// - [effects]: người dùng bật / tắt hiệu ứng (lưu SharedPreferences).
+/// - [backdrop]: hình nền sau các card; tắt → vẫn còn dây, hạt rơi, sidebar.
 /// - [picks]: theme người dùng chọn, nhớ riêng từng dịp lễ. Dịp chưa chọn →
 ///   theme đầu tiên của dịp đó.
 abstract final class HolidayController {
@@ -435,6 +436,7 @@ abstract final class HolidayController {
     VnHolidayCalendar.current(),
   );
   static final ValueNotifier<bool> effects = ValueNotifier(true);
+  static final ValueNotifier<bool> backdrop = ValueNotifier(true);
   static final ValueNotifier<Map<VnHoliday, HolidayTheme>> picks =
       ValueNotifier(const {});
 
@@ -442,6 +444,7 @@ abstract final class HolidayController {
   static final Listenable changes = Listenable.merge([
     holiday,
     effects,
+    backdrop,
     picks,
     HolidayQuality.motion,
     HolidayQuality.auto,
@@ -470,6 +473,7 @@ abstract final class HolidayController {
   }();
 
   static const _prefKey = 'holiday_effects_off';
+  static const _backdropKey = 'holiday_backdrop_off';
   static String _pickKey(VnHoliday h) => 'holiday_theme.${h.name}';
   static Timer? _timer;
 
@@ -478,6 +482,7 @@ abstract final class HolidayController {
     try {
       p = await SharedPreferences.getInstance();
       effects.value = !(p.getBool(_prefKey) ?? false);
+      backdrop.value = !(p.getBool(_backdropKey) ?? false);
       // URL có `style` (xem trước) → bỏ qua theme đã lưu.
       picks.value = {
         if (_urlTheme == null)
@@ -502,6 +507,15 @@ abstract final class HolidayController {
     try {
       final p = await SharedPreferences.getInstance();
       await p.setBool(_prefKey, !on);
+    } catch (_) {}
+  }
+
+  static Future<void> setBackdrop(bool on) async {
+    if (backdrop.value == on) return;
+    backdrop.value = on;
+    try {
+      final p = await SharedPreferences.getInstance();
+      await p.setBool(_backdropKey, !on);
     } catch (_) {}
   }
 

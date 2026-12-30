@@ -101,6 +101,20 @@ void main() {
     expect(shown(VnHoliday.tet), HolidayTheme.maiDao);
   });
 
+  test('tắt riêng hình nền, nhớ sau khi mở lại trang', () async {
+    SharedPreferences.setMockInitialValues({});
+    await HolidayController.load();
+    HolidayController.holiday.value = VnHoliday.tet;
+    expect(HolidayController.backdrop.value, isTrue);
+
+    await HolidayController.setBackdrop(false);
+    expect(HolidayController.activeScene, isNotNull); // trang trí khác vẫn còn
+    HolidayController.backdrop.value = true;
+    await HolidayController.load();
+    expect(HolidayController.backdrop.value, isFalse);
+    await HolidayController.setBackdrop(true);
+  });
+
   test('bộ hình riêng đúng quy ước', () {
     final ids = <String>{};
     for (final kit in HolidayTheme.values.map((t) => t.kit).nonNulls) {

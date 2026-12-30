@@ -238,19 +238,21 @@ class HolidayLayers extends StatelessWidget {
         final theme = HolidayController.activeScene?.theme;
         if (theme == null) return child!;
         final dark = context.isDark;
+        final backdrop = HolidayController.backdrop.value;
         final still = Motion.reduced(context) || HolidayQuality.still;
         final run = !still && (ModalRoute.isCurrentOf(context) ?? true);
         return Stack(
           fit: StackFit.expand,
           children: [
-            IgnorePointer(
-              child: RepaintBoundary(
-                child: CustomPaint(
-                  painter: _BackdropPainter(theme: theme, dark: dark),
+            if (backdrop)
+              IgnorePointer(
+                child: RepaintBoundary(
+                  child: CustomPaint(
+                    painter: _BackdropPainter(theme: theme, dark: dark),
+                  ),
                 ),
               ),
-            ),
-            if (!still && theme == HolidayTheme.fireworks)
+            if (backdrop && !still && theme == HolidayTheme.fireworks)
               IgnorePointer(
                 child: RepaintBoundary(
                   child: CustomPaint(
