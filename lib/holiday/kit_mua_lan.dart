@@ -1045,8 +1045,8 @@ void _paintDance(Canvas c, {required bool dark}) {
     _oval(c, Offset(x, 268), w, 32, mist);
   }
   _poles(c, dark);
-  _place(c, const Offset(433, 285), () => _earthGod(c));
-  _leapingLion(c);
+  _place(c, const Offset(433, 285), () => paintEarthGod(c));
+  paintLeapingLion(c);
   c.save();
   _flip(c, 685, true);
   _groundLion(c);
@@ -1154,7 +1154,7 @@ void _poles(Canvas c, bool dark) {
 
 /// Lân đỏ tung mình qua khoảng trống giữa 2 cụm cột: người sau vừa đạp cột,
 /// người trước vươn chân đón đĩa bên kia.
-void _leapingLion(Canvas c) {
+void paintLeapingLion(Canvas c) {
   _tail(c, const Offset(362, 96), -.9);
   const back = [Offset(400, 100), Offset(416, 128), Offset(400, 150)];
   const front = [Offset(462, 98), Offset(480, 126), Offset(462, 144)];
@@ -1209,7 +1209,7 @@ void _groundLion(Canvas c) {
 }
 
 /// Ông Địa bụng tròn, mặt nạ cười, phe phẩy quạt mo; gốc toạ độ = chỗ đứng.
-void _earthGod(Canvas c) {
+void paintEarthGod(Canvas c) {
   const skin = Color(0xFFFFC7A3), dark = Color(0xFF4A3A4E);
   final fan = _svg('M29 -52 C12 -66 18 -92 38 -94 C60 -92 62 -66 43 -54 Z');
   c.drawPath(fan, _down(fan.getBounds(), const [_goldLight, _goldDeep]));

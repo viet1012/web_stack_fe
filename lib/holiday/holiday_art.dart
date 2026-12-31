@@ -54,6 +54,17 @@ ui.Image bake(
   return _baked[id] = img;
 }
 
+/// Có sẵn ảnh [key] ở độ nét [scale] chưa (không vẽ).
+bool isBaked(String key, double scale) => _baked.containsKey('$key@$scale');
+
+/// Bỏ ngay ảnh [key] ở độ nét [scale] (tranh không còn hiện, vd chương truyện
+/// đã qua) → không giữ RAM chờ tới lần dọn sau.
+void forgetBaked(String key, double scale) {
+  final id = '$key@$scale';
+  _used.remove(id);
+  _baked.remove(id)?.dispose();
+}
+
 /// Số ảnh vẽ sẵn đang giữ (để kiểm thử).
 @visibleForTesting
 int get bakedCount => _baked.length;
@@ -356,37 +367,219 @@ Path petalPath(double r, {bool notch = false}) {
   return p..close();
 }
 
-/// Bông hoa 5 cánh có nhị, tâm tại [p].
+/// Lệch -1..1 cố định theo ([a], [b]) → mỗi bông hơi khác nhau mà không cần
+/// truyền thêm `Random`.
+double _jitter(double a, int b) {
+  final s = math.sin(a * 91.7 + b * 47.3) * 43758.5453;
+  return (s - s.floorToDouble()) * 2 - 1;
+}
+
+/// Đài hoa nhọn (mai: đài đỏ thắm lộ giữa các cánh — nét riêng của mai).
+Path _sepal(double r) => Path()
+  ..moveTo(0, 0)
+  ..quadraticBezierTo(-r * .2, -r * .38, 0, -r * .66)
+  ..quadraticBezierTo(r * .2, -r * .38, 0, 0)
+  ..close();
+
+/// Bông hoa 5 cánh có đài, nhị, tâm tại [p].
+///
+/// Hoa lớn (r ≥ 6) có thêm gân cánh, ánh sáng trên cánh, đài hoa, lớp cánh
+/// sau (đào) và chùm nhị cong; hoa nhỏ chỉ vẽ phần chính cho gọn nét.
 void paintBloom(Canvas c, Offset p, double r, double rot, Bloom b) {
   c.save();
   c.translate(p.dx, p.dy);
   c.rotate(rot);
+  final detail = r >= 6;
+  final round = Rect.fromCircle(center: Offset.zero, radius: r);
   final path = petalPath(r, notch: b == Bloom.sakura);
+
+  // đài hoa nằm sau, lộ ra ở khe giữa 2 cánh
+  if (detail && (b == Bloom.mai || b == Bloom.dao)) {
+    final sepal = Paint()
+      ..color = b == Bloom.mai
+          ? const Color(0xFFC62828)
+          : const Color(0xFF8E2442);
+    final shape = _sepal(r);
+    for (var i = 0; i < 5; i++) {
+      c.save();
+      c.rotate((i + .5) * 2 * math.pi / 5);
+      c.drawPath(shape, sepal);
+      c.restore();
+    }
+  }
+
+  // đào: thêm 1 lớp cánh sau, đậm hơn → bông đầy đặn
+  if (detail && b == Bloom.dao) {
+    final back = Paint()
+      ..shader = RadialGradient(
+        colors: [b.petal[0], b.petal[1]],
+      ).createShader(round);
+    for (var i = 0; i < 5; i++) {
+      c.save();
+      c.rotate((i + .5) * 2 * math.pi / 5);
+      c.scale(.98);
+      c.drawPath(path, back);
+      c.restore();
+    }
+  }
+
   final fill = Paint()
     ..shader = RadialGradient(
-      colors: b.petal,
-      stops: const [.05, .5, 1],
-    ).createShader(Rect.fromCircle(center: Offset.zero, radius: r));
+      colors: [b.core.withValues(alpha: .9), ...b.petal],
+      stops: const [0, .16, .55, 1],
+    ).createShader(round);
   final edge = Paint()
-    ..color = b.petal.first.withValues(alpha: .42)
+    ..color = b.petal.first.withValues(alpha: .45)
     ..style = PaintingStyle.stroke
-    ..strokeWidth = math.max(.25, r * .045);
+    ..strokeWidth = math.max(.25, r * .04);
+  final vein = Paint()
+    ..color = b.petal.first.withValues(alpha: .22)
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = math.max(.2, r * .025)
+    ..strokeCap = StrokeCap.round;
+  final shine = Paint()..color = Colors.white.withValues(alpha: .38);
   for (var i = 0; i < 5; i++) {
+    final j = _jitter(rot, i);
+    c.save();
+    c.rotate(i * 2 * math.pi / 5 + j * .08);
+    // mai: cánh thon, tách nhau → lộ đài đỏ giữa các cánh
+    c.scale((1 + j * .05) * (b == Bloom.mai ? .8 : 1), 1 + j * .05);
     c.drawPath(path, fill);
     c.drawPath(path, edge);
-    c.rotate(2 * math.pi / 5);
+    if (detail) {
+      for (final s in const [-1.0, 0.0, 1.0]) {
+        c.drawPath(
+          Path()
+            ..moveTo(0, -r * .14)
+            ..quadraticBezierTo(s * r * .2, -r * .5, s * r * .26, -r * .8),
+          vein,
+        );
+      }
+      c.drawOval(
+        Rect.fromCenter(
+          center: Offset(-r * .16, -r * .7),
+          width: r * .2,
+          height: r * .34,
+        ),
+        shine,
+      );
+    }
+    c.restore();
   }
+
+  // quầng nhuỵ + chùm nhị cong
+  if (detail) {
+    c.drawCircle(
+      Offset.zero,
+      r * .42,
+      Paint()
+        ..shader = RadialGradient(
+          colors: [b.core.withValues(alpha: .5), b.core.withValues(alpha: 0)],
+        ).createShader(Rect.fromCircle(center: Offset.zero, radius: r * .42)),
+    );
+  }
+  final count = detail ? 16 : 9;
   final hair = Paint()
-    ..color = b.core.withValues(alpha: .75)
-    ..strokeWidth = math.max(.25, r * .05);
+    ..color = (detail ? _mixColor(b.stamen, b.core, .45) : b.core).withValues(
+      alpha: .8,
+    )
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = math.max(.25, r * .04)
+    ..strokeCap = StrokeCap.round;
   final tip = Paint()..color = b.stamen;
-  for (var i = 0; i < 9; i++) {
-    final a = i * 2 * math.pi / 9 + .3;
-    final e = Offset(math.cos(a), math.sin(a)) * r * (i.isEven ? .44 : .34);
-    c.drawLine(Offset.zero, e, hair);
-    c.drawCircle(e, r * .07, tip);
+  for (var i = 0; i < count; i++) {
+    final a = i * 2 * math.pi / count + .3 + _jitter(rot, i + 9) * .12;
+    final len =
+        r *
+        (detail
+            ? .38 + .16 * (_jitter(rot, i + 30) * .5 + .5)
+            : (i.isEven ? .44 : .34));
+    final e = Offset(math.cos(a), math.sin(a)) * len;
+    if (detail) {
+      final bend = Offset(math.cos(a + .5), math.sin(a + .5)) * len * .22;
+      c.drawPath(
+        Path()
+          ..moveTo(0, 0)
+          ..quadraticBezierTo(
+            e.dx * .5 + bend.dx,
+            e.dy * .5 + bend.dy,
+            e.dx,
+            e.dy,
+          ),
+        hair,
+      );
+    } else {
+      c.drawLine(Offset.zero, e, hair);
+    }
+    c.drawCircle(e, r * (detail ? .06 : .07), tip);
   }
   c.drawCircle(Offset.zero, r * .12, Paint()..color = b.core);
+  if (detail) {
+    c.drawCircle(
+      Offset.zero,
+      r * .07,
+      Paint()..color = const Color(0xFFC5D86D),
+    );
+  }
+  c.restore();
+}
+
+Color _mixColor(Color a, Color b, double t) => Color.lerp(a, b, t)!;
+
+/// Bông hé nở nhìn nghiêng (3 cánh + đài), gốc tại [p], hướng [rot] (0 =
+/// ngửa lên).
+void _paintSideBloom(Canvas c, Offset p, double r, double rot, Bloom b) {
+  c.save();
+  c.translate(p.dx, p.dy);
+  c.rotate(rot);
+  final path = petalPath(r);
+  final light = Paint()
+    ..shader = LinearGradient(
+      begin: Alignment.bottomCenter,
+      end: Alignment.topCenter,
+      colors: [b.petal[0], b.petal[1], b.petal[2]],
+    ).createShader(Rect.fromLTRB(-r, -r, r, 0));
+  for (final (a, k) in const [(0.0, .92), (-.62, .9), (.62, .9)]) {
+    c.save();
+    c.rotate(a);
+    c.scale(k * .75, k);
+    c.drawPath(path, light);
+    c.restore();
+  }
+  // vài sợi nhị ló khỏi miệng hoa
+  final hair = Paint()
+    ..color = b.core.withValues(alpha: .7)
+    ..strokeWidth = math.max(.25, r * .04);
+  for (final a in const [-.25, 0.0, .25]) {
+    final e = Offset(math.sin(a), -math.cos(a)) * r * .95;
+    c.drawLine(Offset(0, -r * .3), e, hair);
+    c.drawCircle(e, r * .07, Paint()..color = b.stamen);
+  }
+  c.save();
+  c.scale(.95, 1);
+  c.rotate(0);
+  c.drawPath(
+    petalPath(r * .9),
+    Paint()
+      ..shader = LinearGradient(
+        begin: Alignment.bottomCenter,
+        end: Alignment.topCenter,
+        colors: [b.petal[0], b.petal[2]],
+      ).createShader(Rect.fromLTRB(-r, -r, r, 0)),
+  );
+  c.restore();
+  // đài ôm gốc
+  c.drawPath(
+    Path()
+      ..moveTo(-r * .32, -r * .12)
+      ..quadraticBezierTo(0, r * .32, r * .32, -r * .12)
+      ..quadraticBezierTo(0, r * .05, -r * .32, -r * .12)
+      ..close(),
+    Paint()
+      ..color = b == Bloom.mai
+          ? const Color(0xFFC62828)
+          : const Color(0xFF8E2442),
+  );
   c.restore();
 }
 
@@ -443,11 +636,25 @@ void paintBranch(
   Bloom? accent,
   double droop = 0,
   Color bark = const Color(0xFF4E342E),
+  List<Offset>? perches,
 }) {
   final rnd = math.Random(seed);
+  // Chi tiết thêm (vỏ sần, hoa hé nở) bốc số riêng → dáng cành, chỗ hoa của
+  // mọi tranh cũ giữ nguyên như trước.
+  final tex = math.Random(seed + 7919);
   final spots = <(Offset, double)>[]; // vị trí hoa, hướng cành
   final tips = <(Offset, double)>[];
   final light = Color.lerp(bark, const Color(0xFFD7B49E), .45)!;
+  final dark = Color.lerp(bark, Colors.black, .35)!;
+  // cành non: đào đỏ nâu, mai xanh nâu
+  final twig = Color.lerp(
+    bark,
+    bloom == Bloom.mai ? const Color(0xFF7A7040) : const Color(0xFF8E3B46),
+    .55,
+  )!;
+  final lichen = Paint()
+    ..color = const Color(0xFF9BA88A).withValues(alpha: .55);
+  final knots = <(Offset, double)>[];
 
   void grow(Offset p, double a, double len, double w, int depth) {
     final n = depth == 0 ? 9 : 5;
@@ -459,6 +666,7 @@ void paintBranch(
       pts.add(q);
       if (depth < 2 && i > 0 && i < n - 1 && rnd.nextDouble() < .72) {
         side = -side;
+        knots.add((q, w * (1 - i / n)));
         grow(
           q,
           ang + side * (.45 + rnd.nextDouble() * .55),
@@ -468,15 +676,26 @@ void paintBranch(
         );
       }
       if (depth > 0 || i > 2) spots.add((q, ang));
+      if (depth == 1 && i == n ~/ 2) perches?.add(q);
     }
     tips.add((q, ang));
     for (var i = 0; i < n; i++) {
       final sw = w + (w * .22 - w) * i / n;
+      final body = sw < 2.4 ? twig : bark;
+      // bóng mặt dưới → cành tròn khối
+      c.drawLine(
+        pts[i] + Offset(sw * .12, sw * .2),
+        pts[i + 1] + Offset(sw * .12, sw * .2),
+        Paint()
+          ..color = dark.withValues(alpha: .55)
+          ..strokeWidth = math.max(.8, sw * .9)
+          ..strokeCap = StrokeCap.round,
+      );
       c.drawLine(
         pts[i],
         pts[i + 1],
         Paint()
-          ..color = bark
+          ..color = body
           ..strokeWidth = math.max(.8, sw)
           ..strokeCap = StrokeCap.round,
       );
@@ -488,10 +707,44 @@ void paintBranch(
           ..strokeWidth = math.max(.3, sw * .25)
           ..strokeCap = StrokeCap.round,
       );
+      // vỏ sần: vệt nứt ngắn + đốm địa y trên cành to
+      if (sw > 5) {
+        final mid = Offset.lerp(
+          pts[i],
+          pts[i + 1],
+          .3 + tex.nextDouble() * .4,
+        )!;
+        final dir = pts[i + 1] - pts[i];
+        final unit = dir / math.max(1, dir.distance);
+        c.drawLine(
+          mid - unit * sw * .5 + Offset(0, sw * .08),
+          mid + unit * sw * .5 + Offset(0, sw * .08),
+          Paint()
+            ..color = dark.withValues(alpha: .5)
+            ..strokeWidth = math.max(.4, sw * .12)
+            ..strokeCap = StrokeCap.round,
+        );
+        if (tex.nextDouble() < .35) {
+          c.drawCircle(
+            mid + Offset(-sw * .1, -sw * .15),
+            sw * (.1 + tex.nextDouble() * .08),
+            lichen,
+          );
+        }
+      }
     }
   }
 
   grow(from, angle, length, width, 0);
+
+  // mắt cành ở chỗ rẽ nhánh
+  for (final (p, w) in knots) {
+    if (w < 3) continue;
+    c.drawOval(
+      Rect.fromCenter(center: p, width: w * .55, height: w * .4),
+      Paint()..color = dark.withValues(alpha: .6),
+    );
+  }
 
   Offset near(Offset p, double k) =>
       p + Offset(rnd.nextDouble() - .5, rnd.nextDouble() - .5) * bloomSize * k;
@@ -514,20 +767,149 @@ void paintBranch(
       _paintBud(c, near(p, 1.8), bloomSize * .32, a + rnd.nextDouble(), bloom);
     }
   }
-  for (final (p, _) in spots) {
+  for (final (p, a) in spots) {
     if (rnd.nextDouble() < .22) continue;
     final kind = accent != null && rnd.nextDouble() < .25 ? accent : bloom;
-    paintBloom(
-      c,
-      near(p, 1.3),
-      bloomSize * (.62 + rnd.nextDouble() * .5),
-      rnd.nextDouble() * 6,
-      kind,
-    );
+    final at = near(p, 1.3);
+    final size = bloomSize * (.62 + rnd.nextDouble() * .5);
+    final spin = rnd.nextDouble() * 6;
+    // ~1/6 số bông đang hé nở, nhìn nghiêng, chĩa ra khỏi cành
+    if (bloomSize >= 6 && kind != Bloom.sakura && tex.nextDouble() < .17) {
+      final side = tex.nextBool() ? 1 : -1;
+      _paintSideBloom(
+        c,
+        at,
+        size * .9,
+        // rot 0 = hoa ngửa lên → cộng π/2 để chĩa theo hướng cành, lệch ra
+        // 1 bên
+        a + math.pi / 2 + side * (.5 + tex.nextDouble() * .6),
+        kind,
+      );
+      continue;
+    }
+    paintBloom(c, at, size, spin, kind);
   }
   for (final (p, a) in tips) {
     _paintBud(c, p, bloomSize * .36, a + math.pi / 2, bloom);
   }
+}
+
+// ============================================================
+// ĐỒ TREO NGÀY TẾT
+// ============================================================
+
+const _tetGold = Color(0xFFFFCB57);
+
+/// Bao lì xì treo bằng sợi chỉ từ [top], dài chỉ [thread], cỡ [s] (1 = cao
+/// ~20).
+void paintLiXi(
+  Canvas c,
+  Offset top,
+  double s, {
+  double thread = 12,
+  double rot = 0,
+}) {
+  c.save();
+  c.translate(top.dx, top.dy);
+  c.rotate(rot);
+  c.drawLine(
+    Offset.zero,
+    Offset(0, thread),
+    Paint()
+      ..color = _tetGold
+      ..strokeWidth = .8,
+  );
+  c.translate(0, thread);
+  c.scale(s);
+  final body = RRect.fromLTRBR(-7, 0, 7, 20, const Radius.circular(1.6));
+  c.drawRRect(
+    body,
+    Paint()
+      ..shader = const LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [Color(0xFFEF4A5C), Color(0xFFB71C33)],
+      ).createShader(body.outerRect),
+  );
+  c.drawPath(
+    Path()
+      ..moveTo(-7, .5)
+      ..lineTo(0, 7)
+      ..lineTo(7, .5)
+      ..close(),
+    Paint()..color = const Color(0xFF9E1428),
+  );
+  c.drawRRect(
+    body.deflate(1.3),
+    Paint()
+      ..color = _tetGold.withValues(alpha: .8)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = .5,
+  );
+  c.drawCircle(const Offset(0, 7), 2.6, Paint()..color = _tetGold);
+  // chữ Phúc cách điệu: ô vuông xoay
+  c.save();
+  c.translate(0, 14);
+  c.rotate(math.pi / 4);
+  c.drawRect(
+    const Rect.fromLTRB(-2.6, -2.6, 2.6, 2.6),
+    Paint()
+      ..color = _tetGold
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = .9,
+  );
+  c.restore();
+  c.restore();
+}
+
+/// Đèn lồng đỏ treo từ [top], cỡ [s] (1 = cao ~36 kể cả tua).
+void paintLantern(Canvas c, Offset top, double s, {double thread = 8}) {
+  c.save();
+  c.translate(top.dx, top.dy);
+  c.drawLine(
+    Offset.zero,
+    Offset(0, thread),
+    Paint()
+      ..color = _tetGold
+      ..strokeWidth = .8,
+  );
+  c.translate(0, thread);
+  c.scale(s);
+  c.drawCircle(
+    const Offset(0, 14),
+    20,
+    blurPaint(const Color(0xFFFF6A3D).withValues(alpha: .3), 8),
+  );
+  const body = Rect.fromLTRB(-11, 3, 11, 25);
+  c.drawOval(
+    body,
+    Paint()
+      ..shader = const RadialGradient(
+        center: Alignment(-.25, -.25),
+        colors: [Color(0xFFFF8A65), Color(0xFFE53935), Color(0xFF9E1B1B)],
+        stops: [0, .55, 1],
+      ).createShader(body),
+  );
+  final rib = Paint()
+    ..color = const Color(0xFF8E1616).withValues(alpha: .55)
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = .7;
+  for (final w in const [7.0, 15.0]) {
+    c.drawOval(
+      Rect.fromCenter(center: const Offset(0, 14), width: w, height: 22),
+      rib,
+    );
+  }
+  final cap = Paint()..color = _tetGold;
+  c.drawRect(const Rect.fromLTRB(-5, 0, 5, 3.5), cap);
+  c.drawRect(const Rect.fromLTRB(-5, 24.5, 5, 28), cap);
+  final tassel = Paint()
+    ..color = const Color(0xFFE53935)
+    ..strokeWidth = .9;
+  for (var i = -2; i <= 2; i++) {
+    c.drawLine(const Offset(0, 28), Offset(i * 1.2, 37), tassel);
+  }
+  c.restore();
 }
 
 // ============================================================

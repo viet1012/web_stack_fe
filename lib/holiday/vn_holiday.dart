@@ -307,10 +307,10 @@ enum VnHoliday {
     label: 'Happy New Year',
     greeting: 'Chúc mừng năm mới — một năm thật nhiều thành công!',
     themes: [
+      HolidayTheme.giaoThua,
       HolidayTheme.japan,
       HolidayTheme.xuanMui,
       HolidayTheme.fireworks,
-      HolidayTheme.giaoThua,
       HolidayTheme.maiDao,
       HolidayTheme.muaLan,
       HolidayTheme.phoHoi,
@@ -374,7 +374,8 @@ typedef HolidayPeriod = ({VnHoliday holiday, DateTime from, DateTime to});
 ///
 /// Xem trước 1 ngày lễ bất kỳ (không cần đổi giờ máy):
 /// - Web: thêm `?holiday=tet` vào URL (`?holiday=off` để tắt); chọn theme:
-///   `&style=japan` (tên trong [HolidayTheme], phải thuộc dịp đó).
+///   `&style=japan` (tên trong [HolidayTheme], phải thuộc dịp đó); nhảy tới
+///   chương truyện: `&chapter=3` (2 dịp Tết: kèm `&style=giaoThua`).
 /// - Build: `--dart-define=HOLIDAY=midAutumn`.
 abstract final class VnHolidayCalendar {
   /// Giá trị override "tắt trang trí".
@@ -539,6 +540,16 @@ abstract final class HolidayController {
   static final HolidayTheme? _urlTheme = () {
     try {
       return HolidayTheme.parse(Uri.base.queryParameters['style']);
+    } catch (_) {
+      return null;
+    }
+  }();
+
+  /// Xem trước câu chuyện từ 1 trang bất kỳ: `?holiday=midAutumn&chapter=3`
+  /// (0 = trang bìa). null = theo giờ trong ngày.
+  static final int? storyStart = () {
+    try {
+      return int.tryParse(Uri.base.queryParameters['chapter'] ?? '');
     } catch (_) {
       return null;
     }

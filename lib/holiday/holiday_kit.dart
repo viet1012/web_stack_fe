@@ -137,6 +137,30 @@ class KitScene {
   });
 }
 
+/// 1 chương của câu chuyện: lời kể ngắn + 1 bức tranh.
+class KitChapter {
+  /// Mốc thời gian, vd "23 tháng Chạp".
+  final String when;
+
+  /// Việc xảy ra, vd "Tiễn ông Táo về trời".
+  final String what;
+  final KitScene scene;
+
+  const KitChapter(this.when, this.what, this.scene);
+
+  /// Thời lượng 1 chương và thời gian mờ dần sang chương sau.
+  static const seconds = 40.0, fade = 3.0;
+}
+
+/// Câu chuyện của 1 ngày lễ. Trang bìa là tranh riêng của theme, rồi lần lượt
+/// tới các [chapters], hết lại về bìa. Mỗi trang [KitChapter.seconds] giây, mờ
+/// dần sang trang sau, kèm 1 dòng lời kể.
+class HolidayStory {
+  final List<KitChapter> chapters;
+
+  const HolidayStory(this.chapters);
+}
+
 /// 1 ô hoạ tiết lặp ngang liền mạch, sát mép dưới trang.
 class KitStrip {
   final Size size;

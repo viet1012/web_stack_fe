@@ -104,7 +104,13 @@ class DiSanKit extends HolidayKit {
     stampProp(c, 'disan.stand', 120, k, _stand);
     const disc = Rect.fromLTRB(-r - 1, -r - 1, r + 1, r + 1);
     placed(c, o, () {
-      stampArea(c, 'disan.face', disc, k, (c) => _drumFace(c, r, birds: false));
+      stampArea(
+        c,
+        'disan.face',
+        disc,
+        k,
+        (c) => paintDrumFace(c, r, birds: false),
+      );
     });
     // vòng chim Lạc: xoay đúng 1/8 vòng thì trùng lại hình đầu → lặp êm
     placed(c, o, rot: -v * math.pi / 4, () {
@@ -270,7 +276,7 @@ final _bird = svg(
   'L-22 32 C-19 35 -13 35 -10 33 L6 7 C12 6 17 2 20 -1 C25 0 28 -1 31 -3 Z',
 );
 
-void _lacBird(Canvas c, Color color, Color line) {
+void paintLacBird(Canvas c, Color color, Color line) {
   c.drawPath(_bird, fill(color));
   // vân cánh, đuôi, mắt
   final cut = stroke(line, 1.8);
@@ -290,14 +296,14 @@ void _birdRing(Canvas c, double r) {
     placed(c, Offset.zero, rot: i * math.pi / 4, () {
       placed(c, Offset(0, -r * .615), k: r * .0040, () {
         c.scale(-1, 1);
-        _lacBird(c, _etch.thin(.92), const Color(0xFFF3D28C));
+        paintLacBird(c, _etch.thin(.92), const Color(0xFFF3D28C));
       });
     });
   }
 }
 
 /// Mặt trống đồng bán kính [r], tâm tại gốc toạ độ.
-void _drumFace(Canvas c, double r, {bool birds = true}) {
+void paintDrumFace(Canvas c, double r, {bool birds = true}) {
   c.drawCircle(Offset.zero, r, radial(r, _bronze, const [0, .62, 1]));
   final thin = stroke(_etch.thin(.75), r * .011);
   // nền xanh đồng của vành chim
@@ -425,7 +431,7 @@ void _lute(Canvas c) => placed(c, const Offset(27, 116), rot: .09, () {
     for (final s in const [-1.0, 1.0]) {
       placed(c, Offset(10.5 * s, -3), k: .092, () {
         c.scale(s, 1);
-        _lacBird(c, _lacquer.thin(.8), const Color(0xFFFFE9B8));
+        paintLacBird(c, _lacquer.thin(.8), const Color(0xFFFFE9B8));
       });
     }
     c.drawRRect(
@@ -510,7 +516,7 @@ void _temple(Canvas c, bool dark) {
   );
   fading(c, area, Alignment.bottomCenter, .55, () {
     c.saveLayer(area, Paint()..color = Colors.white.thin(dark ? .72 : .66));
-    placed(c, const Offset(476, 142), () => _drumFace(c, 128));
+    placed(c, const Offset(476, 142), () => paintDrumFace(c, 128));
     c.restore();
   });
   // đàn chim Lạc bay
@@ -522,7 +528,7 @@ void _temple(Canvas c, bool dark) {
     (756.0, 112.0, .42, -.08),
   ]) {
     placed(c, Offset(x, y), rot: rot, k: k, () {
-      _lacBird(c, ink(0xFFE0AE62, 0xFFA26E2B), ink(0xFF4B2F14, 0xFFFFE9BE));
+      paintLacBird(c, ink(0xFFE0AE62, 0xFFA26E2B), ink(0xFF4B2F14, 0xFFFFE9BE));
     });
   }
 
@@ -789,7 +795,7 @@ void _boatScene(Canvas c, bool dark) {
   ]) {
     placed(c, Offset(x, y), rot: .10, k: k, () {
       c.scale(-1, 1);
-      _lacBird(c, body, cut);
+      paintLacBird(c, body, cut);
     });
   }
 

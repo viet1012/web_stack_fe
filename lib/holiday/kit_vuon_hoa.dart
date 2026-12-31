@@ -448,13 +448,31 @@ void _garden(Canvas c, bool dark) {
   Color ink(int d, int l) => Color(dark ? d : l);
   fading(c, area, Alignment.centerRight, .72, () {
     fading(c, area, Alignment.centerLeft, .76, () {
-      halo(
-        c,
-        const Offset(600, 74),
-        150,
-        const Color(0xFFFFD98A),
-        dark ? .22 : .45,
+      // mặt trời sớm (nền tối: trăng non) sau đồi; quầng nằm gọn trong tranh
+      const sun = Offset(520, 128);
+      halo(c, sun, 126, const Color(0xFFFFD98A), dark ? .3 : .6);
+      final disc = Rect.fromCircle(center: sun, radius: 27);
+      c.drawOval(
+        disc,
+        shade(disc, [ink(0xFFFFF1CF, 0xFFFFF0BF), ink(0xFFE8C98A, 0xFFFFC98A)]),
       );
+      // mây mỏng
+      for (final (x, y, w) in const [
+        (150.0, 96.0, 92.0),
+        (372.0, 66.0, 70.0),
+        (690.0, 88.0, 84.0),
+      ]) {
+        final cloud = Path()
+          ..addRRect(
+            RRect.fromLTRBR(x, y, x + w, y + 13, const Radius.circular(7)),
+          )
+          ..addOval(Rect.fromLTWH(x + w * .18, y - 11, w * .34, 24))
+          ..addOval(Rect.fromLTWH(x + w * .42, y - 17, w * .36, 30));
+        pour(c, cloud, [
+          ink(0x40AFC3DA, 0xFFFFFFFF),
+          ink(0x187F95B0, 0xFFE3EBF6),
+        ]);
+      }
       // đồi xa
       pour(
         c,
@@ -538,7 +556,7 @@ void _garden(Canvas c, bool dark) {
       for (final (x, y, s) in const [
         (260.0, 120.0, 1.2),
         (330.0, 150.0, .9),
-        (500.0, 110.0, 1.0),
+        (436.0, 122.0, 1.0),
       ]) {
         _butterfly(
           c,

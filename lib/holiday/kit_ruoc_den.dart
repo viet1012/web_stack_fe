@@ -456,7 +456,8 @@ void _moonVillage(Canvas c, bool dark) {
   fading(c, area, Alignment.centerRight, .74, () {
     fading(c, area, Alignment.centerLeft, .74, () {
       const moon = Offset(560, 92);
-      halo(c, moon, 150, const Color(0xFFFFD98A), dark ? .40 : .45);
+      // bán kính = khoảng cách tới mép trên tranh → quầng không bị cắt ngang
+      halo(c, moon, 92, const Color(0xFFFFD98A), dark ? .75 : .8);
       final disc = Rect.fromCircle(center: moon, radius: 58);
       c.drawCircle(
         moon,

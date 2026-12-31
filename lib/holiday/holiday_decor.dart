@@ -5,12 +5,15 @@ import 'package:flutter/material.dart';
 
 import '../theme/dash_theme.dart';
 import '../theme/responsive.dart';
+import 'backdrop_art.dart';
 import 'holiday_art.dart';
 import 'holiday_clock.dart';
 import 'holiday_fireworks.dart';
 import 'holiday_kit.dart';
 import 'holiday_props.dart';
 import 'holiday_quality.dart';
+import 'kit_tools.dart' show halo;
+import 'story/story.dart';
 import 'vn_holiday.dart';
 
 export 'holiday_props.dart' show HolidayPropView, HolidaySidebarScene;
@@ -217,12 +220,15 @@ class HolidayLayers extends StatelessWidget {
       listenable: HolidayController.changes,
       child: child,
       builder: (context, child) {
-        final theme = HolidayController.activeScene?.theme;
+        final scene = HolidayController.activeScene;
+        final theme = scene?.theme;
         final dark = context.isDark;
         // Đổi theme / sáng tối / tắt hiệu ứng → vài giây sau trả lại RAM của
         // ảnh vẽ sẵn cũ.
-        BakeJanitor.look(theme == null ? null : (theme, dark, bakeScale()));
-        if (theme == null) return child!;
+        BakeJanitor.look(
+          scene == null ? null : (scene.occasion, theme, dark, bakeScale()),
+        );
+        if (scene == null || theme == null) return child!;
         final backdrop = HolidayController.backdrop.value;
         final still = Motion.reduced(context) || HolidayQuality.still;
         final run = !still && (ModalRoute.isCurrentOf(context) ?? true);
@@ -234,14 +240,16 @@ class HolidayLayers extends StatelessWidget {
                 child: RepaintBoundary(
                   child: CustomPaint(
                     painter: _BackdropPainter(
+                      occasion: scene.occasion,
                       theme: theme,
                       dark: dark,
                       still: still,
                       // Máy đã phải giảm nhịp → nền đứng yên, dành sức cho
-                      // hạt rơi phía trước.
+                      // hạt rơi phía trước; chỉ vẽ lại lúc đổi chương truyện.
                       run:
                           run &&
                           HolidayQuality.motion.value == HolidayMotion.full,
+                      pageTurns: run && storyOf(scene.occasion, theme) != null,
                     ),
                   ),
                 ),
@@ -338,31 +346,67 @@ double _wave(double t, double period, [double phase = 0]) =>
 /// Ảnh nền lớn chỉ vẽ ở độ nét tối đa 2x (màn 3x vẫn mịn vì cảnh mờ, nhưng đỡ
 /// một nửa RAM).
 class _BackdropPainter extends CustomPainter {
+  final VnHoliday occasion;
   final HolidayTheme theme;
   final bool dark;
 
   /// Khung tĩnh (giảm chuyển động): mọi thứ ở vị trí gốc, không đốm sáng.
   final bool still;
 
+  /// Chuyển động đầy đủ. false (máy chậm, mức lite) → cành, sóng, trăng đứng
+  /// ở vị trí gốc, không đốm sáng; chỉ vẽ lại lúc đổi chương ([_StoryBeat]).
+  final bool animate;
+
   _BackdropPainter({
+    required this.occasion,
     required this.theme,
     required this.dark,
     required this.still,
     required bool run,
-  }) : super(repaint: run ? HolidayClock.fast : null);
+    required bool pageTurns,
+  }) : animate = run,
+       super(
+         repaint: Listenable.merge([
+           _fonts,
+           if (run) HolidayClock.fast else if (pageTurns) _StoryBeat.instance,
+         ]),
+       );
 
   static double get _scale => math.min(bakeScale(), 2.0);
 
   /// Bút tô dải hoạ tiết, giữ theo ảnh → không tạo shader mới mỗi khung.
   (ui.Image, Paint)? _stripPaint;
 
+  /// Độ đậm chung của tranh theme (trang bìa đang mờ đi / hiện ra).
+  double _veil = 1;
+
+  /// Chỉ vẽ sẵn ảnh, chưa dán (chuẩn bị quay lại trang bìa).
+  bool _warming = false;
+
+  /// Ảnh lớn của trang bìa đang giữ trong RAM.
+  static final _coverKeys = <String>{};
+
+  ui.Image _coverArt(String key, Size size, void Function(Canvas) paint) {
+    _coverKeys.add(key);
+    return bake(key, size, _scale, paint);
+  }
+
   static final _batch = SpriteBatch();
 
   @override
   void paint(Canvas canvas, Size size) {
     if (size.isEmpty) return;
-    final t = still ? 0.0 : HolidayClock.seconds;
+    // Đồng hồ truyện chạy cả ở mức lite; chuyển động khác chỉ khi [animate]
+    // (lite chỉ vẽ lại lúc đổi chương → cành, sóng đứng yên, không nhảy).
+    final clock = still ? 0.0 : HolidayClock.seconds;
+    final t = animate ? clock : 0.0;
     _glow(canvas, size, t);
+    _story(canvas, size, t, clock);
+    if (animate && theme != HolidayTheme.fireworks) _motes(canvas, size, t);
+  }
+
+  /// Tranh riêng của theme.
+  void _cover(Canvas canvas, Size size, double t) {
     if (theme.kit case final kit?) {
       _kit(canvas, size, kit, t);
     } else if (theme == HolidayTheme.japan) {
@@ -381,13 +425,13 @@ class _BackdropPainter extends CustomPainter {
           width: 240,
           height: 240,
         ),
-        opacity: (dark ? 1.0 : .8) * (.92 + .08 * _wave(t, 7)),
+        opacity: (dark ? 1.0 : .8) * (.92 + .08 * _wave(t, 7)) * _veil,
         scale: _scale,
         // Lơ lửng lẻ pixel (không làm tròn) → trôi liền, không nhảy nấc.
         quality: still ? null : FilterQuality.low,
       );
     }
-    if (!still && theme != HolidayTheme.fireworks) _motes(canvas, size, t);
+    if (backdropOf(theme) case final b?) _backdrop(canvas, size, b, t);
   }
 
   /// Quầng màu ngày lễ ở mép trên (2 vệt, rất nhạt), trôi và phồng rất chậm.
@@ -427,13 +471,20 @@ class _BackdropPainter extends CustomPainter {
     final tone = dark ? 'd' : 'l';
     final fw = math.min(fujiSize.width, size.width * .92);
     final fh = fw * fujiSize.height / fujiSize.width;
-    stamp(
-      c,
-      bake('fuji.$tone', fujiSize, _scale, (c) => paintFuji(c, dark: dark)),
-      Rect.fromLTWH(size.width * .04, size.height - fh - 26, fw, fh),
-      opacity: dark ? .72 : .80,
-      scale: _scale,
+    final fuji = _coverArt(
+      'fuji.$tone',
+      fujiSize,
+      (c) => paintFuji(c, dark: dark),
     );
+    if (!_warming) {
+      stamp(
+        c,
+        fuji,
+        Rect.fromLTWH(size.width * .04, size.height - fh - 26, fw, fh),
+        opacity: (dark ? .72 : .80) * _veil,
+        scale: _scale,
+      );
+    }
 
     // Sóng seigaiha trôi đều.
     _strip(
@@ -468,25 +519,78 @@ class _BackdropPainter extends CustomPainter {
       (.010 * _wave(t, 6.5, lag) + .004 * _wave(t, 2.7, lag * 1.7)) *
       (.65 + .35 * _wave(t, 17, lag));
 
+  /// Dán 1 bức tranh đã vẽ sẵn [img] ở chân trang.
+  void _scene(
+    Canvas c,
+    Size size,
+    KitScene s,
+    ui.Image img, {
+    double alpha = 1,
+  }) {
+    if (_warming || alpha <= .01) return;
+    final w = math.min(s.size.width, size.width * s.maxWidth);
+    final h = w * s.size.height / s.size.width;
+    stamp(
+      c,
+      img,
+      Rect.fromLTWH((size.width - w) * s.x, size.height - h - s.lift, w, h),
+      opacity: (dark ? s.darkAlpha : s.lightAlpha) * alpha,
+      scale: _scale,
+    );
+  }
+
+  /// Tranh nền của theme không có bộ hình riêng: tranh giữa → dải chân trang →
+  /// 2 góc.
+  void _backdrop(Canvas c, Size size, Backdrop b, double t) {
+    final tone = dark ? 'd' : 'l';
+    final id = 'bd.${theme.name}';
+    for (final s in b.scenes) {
+      _scene(
+        c,
+        size,
+        s,
+        _coverArt('$id.${s.name}.$tone', s.size, (c) => s.paint(c, dark)),
+        alpha: _veil,
+      );
+    }
+    if (b.strip case final s?) {
+      _strip(
+        c,
+        size,
+        '$id.strip.$tone',
+        s.size,
+        (c) => s.paint(c, dark),
+        dx: -s.flow * t,
+      );
+    }
+    for (final (i, k) in b.corners.indexed) {
+      _branch(
+        c,
+        size,
+        '$id.${k.name}.$tone',
+        (c) => k.paint(c, dark),
+        right: k.right,
+        root: k.root,
+        sway: _sway(t, i * .15) * k.sway,
+        alpha: k.opacity,
+      );
+    }
+  }
+
   /// Tranh + dải hoạ tiết của 1 bộ hình riêng.
   void _kit(Canvas c, Size size, HolidayKit kit, double t) {
-    final tone = dark ? 'd' : 'l';
     void scenes({required bool front}) {
-      for (final s in kit.scenes) {
-        if (s.front != front) continue;
-        final w = math.min(s.size.width, size.width * s.maxWidth);
-        final h = w * s.size.height / s.size.width;
-        stamp(
+      for (final s in kit.scenes.where((s) => s.front == front)) {
+        _scene(
           c,
-          bake(
-            '${kit.id}.${s.name}.$tone',
+          size,
+          s,
+          _coverArt(
+            '${kit.id}.${s.name}.${dark ? 'd' : 'l'}',
             s.size,
-            _scale,
             (c) => s.paint(c, dark),
           ),
-          Rect.fromLTWH((size.width - w) * s.x, size.height - h - s.lift, w, h),
-          opacity: dark ? s.darkAlpha : s.lightAlpha,
-          scale: _scale,
+          alpha: _veil,
         );
       }
     }
@@ -496,13 +600,167 @@ class _BackdropPainter extends CustomPainter {
       _strip(
         c,
         size,
-        '${kit.id}.strip.$tone',
+        '${kit.id}.strip.${dark ? 'd' : 'l'}',
         s.size,
         (c) => s.paint(c, dark),
         dx: -s.flow * t,
       );
     }
     scenes(front: true);
+  }
+
+  /// Câu chuyện của ngày lễ: trang 0 = tranh của theme (bìa), rồi tới các
+  /// chương. Trong RAM chỉ giữ trang đang xem và trang kế tiếp. Theme không kể
+  /// chuyện → chỉ có tranh của theme, không lời kể.
+  void _story(Canvas c, Size size, double t, double storyT) {
+    final chapters = storyOf(occasion, theme)?.chapters;
+    if (chapters == null) return _cover(c, size, t);
+    // Khung tĩnh: chọn trang theo giờ thật (mỗi lần vẽ lại sang trang mới).
+    final clock = _storyTime(
+      still ? DateTime.now().millisecondsSinceEpoch / 1000 % 86400 : storyT,
+    );
+    final n = chapters.length + 1;
+    final round = (clock / KitChapter.seconds).floor();
+    final i = round % n, next = (i + 1) % n;
+    final into = clock - round * KitChapter.seconds;
+    final f = still
+        ? 0.0
+        : _smooth(
+            KitChapter.seconds - KitChapter.fade,
+            KitChapter.seconds,
+            into,
+          );
+    // Vẽ sẵn trang sau lúc còn ~8 s (lúc app rảnh, không giành khung của UI)
+    // → lúc chuyển không phải vẽ tranh lớn.
+    final soon = !still && into > KitChapter.seconds - 8;
+
+    String key(int j) =>
+        'story.${occasion.name}.${chapters[j - 1].scene.name}.'
+        '${dark ? 'd' : 'l'}';
+
+    void page(int j, double alpha, {bool warm = false}) {
+      if (alpha <= .01 && !warm) return;
+      _warming = warm && alpha <= .01;
+      if (j == 0) {
+        _veil = alpha;
+        _cover(c, size, t);
+        _veil = 1;
+      } else {
+        final s = chapters[j - 1].scene;
+        final img = bake(key(j), s.size, _scale, (c) => s.paint(c, dark));
+        _scene(c, size, s, img, alpha: alpha);
+      }
+      _warming = false;
+    }
+
+    page(i, 1 - f);
+    page(next, f, warm: soon);
+    for (var j = 0; j < n; j++) {
+      if (j == i || j == next) continue;
+      if (j > 0) {
+        forgetBaked(key(j), _scale);
+      } else {
+        for (final k in _coverKeys) {
+          forgetBaked(k, _scale);
+        }
+        _coverKeys.clear();
+      }
+    }
+
+    _caption(
+      c,
+      size,
+      [
+        (occasion.chipLabel(), occasion.greeting),
+        for (final ch in chapters) (ch.when, ch.what),
+      ],
+      i,
+      f,
+    );
+  }
+
+  /// Phông chữ tải xong sau lần vẽ đầu → bỏ lời kể đã dàn bằng phông tạm.
+  static int _fontSet = 0;
+  static final Listenable _fonts = PaintingBinding.instance.systemFonts
+    ..addListener(() => _fontSet++);
+
+  /// Lời kể đang vẽ, giữ theo nội dung → không dàn chữ lại mỗi khung.
+  final _captions = <String, TextPainter>{};
+
+  TextPainter _text(String key, List<InlineSpan> spans) =>
+      _captions.putIfAbsent(
+        key,
+        () => TextPainter(
+          text: TextSpan(children: spans),
+          textDirection: TextDirection.ltr,
+          maxLines: 1,
+          ellipsis: '…',
+        ),
+      );
+
+  /// 1 dòng lời kể ở góc trái dưới + chấm số chương.
+  /// Đổi chương: lời cũ mờ đi nửa đầu, lời mới hiện ra nửa sau.
+  void _caption(
+    Canvas c,
+    Size size,
+    List<(String, String)> story,
+    int i,
+    double f,
+  ) {
+    final shown = f < .5 ? i : (i + 1) % story.length;
+    final alpha = f < .5 ? 1 - 2 * f : 2 * f - 1;
+    if (alpha <= .01 || size.width < 360) return;
+    final (time, what) = story[shown];
+    final accent = theme.accent(dark);
+    final ink = dark ? const Color(0xE6F1F3F8) : const Color(0xE6273042);
+    final text = _text('$time|$what|$dark|$_fontSet', [
+      TextSpan(
+        text: time,
+        style: displayText(size: 12, weight: FontWeight.w700, color: accent),
+      ),
+      TextSpan(
+        text: '  ·  $what',
+        style: displayText(size: 12, weight: FontWeight.w500, color: ink),
+      ),
+    ])..layout(maxWidth: math.max(120, size.width * .6 - 80));
+
+    const pad = EdgeInsets.fromLTRB(11, 6, 11, 6), dotGap = 9.0;
+    final dots = story.length * dotGap + 4;
+    final w = pad.horizontal + text.width + dots;
+    final h = pad.vertical + text.height;
+    final box = RRect.fromRectAndRadius(
+      Rect.fromLTWH(16, size.height - h - 10, w, h),
+      Radius.circular(h / 2),
+    );
+    final layer = alpha < .99;
+    if (layer) {
+      c.saveLayer(
+        box.outerRect.inflate(2),
+        Paint()..color = Colors.white.withValues(alpha: alpha),
+      );
+    }
+    c.drawRRect(
+      box,
+      Paint()..color = dark ? const Color(0xB3141826) : const Color(0xD9FFFFFF),
+    );
+    c.drawRRect(
+      box,
+      Paint()
+        ..color = accent.withValues(alpha: dark ? .35 : .3)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1,
+    );
+    text.paint(c, Offset(box.left + pad.left, box.top + pad.top));
+    final cy = box.center.dy;
+    for (var j = 0; j < story.length; j++) {
+      final on = j == shown;
+      c.drawCircle(
+        Offset(box.left + pad.left + text.width + 10 + j * dotGap, cy),
+        on ? 3 : 2.2,
+        Paint()..color = on ? accent : ink.withValues(alpha: .28),
+      );
+    }
+    if (layer) c.restore();
   }
 
   /// Lát [tile] lặp ngang sát mép dưới trang, lệch ngang [dx] px.
@@ -515,6 +773,7 @@ class _BackdropPainter extends CustomPainter {
     double dx = 0,
   }) {
     final img = bake(key, tile, _scale, paint);
+    if (_warming) return;
     var brush = _stripPaint;
     if (brush == null || !identical(brush.$1, img)) {
       final k = tile.width / img.width;
@@ -532,6 +791,7 @@ class _BackdropPainter extends CustomPainter {
     }
     // Dời canvas thay vì dựng shader mới: hoạ tiết lặp nên chỉ cần lệch trong
     // 1 ô.
+    brush.$2.color = Colors.white.withValues(alpha: _veil);
     c.save();
     c.translate(dx % tile.width - tile.width, size.height - tile.height);
     c.drawRect(
@@ -592,7 +852,10 @@ class _BackdropPainter extends CustomPainter {
   /// Cành mai (trái) và cành đào (phải) vươn lên từ 2 góc dưới — chỗ trống nhất
   /// của trang khi lưới card chưa đầy.
   void _maiDao(Canvas c, Size size, double t) {
-    _branch(c, size, 'dao', right: true, sway: _sway(t), (c) {
+    _branch(c, size, 'dao2', right: true, sway: _sway(t), (c) {
+      // nắng xuân hồng hắt sau tán đào
+      halo(c, const Offset(250, 170), 190, const Color(0xFFF48FB1), .2);
+      final perches = <Offset>[];
       paintBranch(
         c,
         from: const Offset(456, 300),
@@ -603,9 +866,13 @@ class _BackdropPainter extends CustomPainter {
         bloom: Bloom.dao,
         bloomSize: 13,
         droop: .3,
+        perches: perches,
       );
+      _hangTet(c, perches, lantern: 1);
     });
-    _branch(c, size, 'mai', right: false, sway: _sway(t, .15), (c) {
+    _branch(c, size, 'mai2', right: false, sway: _sway(t, .15), (c) {
+      halo(c, const Offset(200, 160), 190, const Color(0xFFFFD54F), .22);
+      final perches = <Offset>[];
       paintBranch(
         c,
         from: const Offset(-4, 318),
@@ -617,11 +884,35 @@ class _BackdropPainter extends CustomPainter {
         bloomSize: 13.5,
         droop: -.25,
         bark: const Color(0xFF5D4037),
+        perches: perches,
       );
+      _hangTet(c, perches, lantern: 2);
     });
   }
 
-  static const _branchSize = Size(450, 330);
+  /// Treo lì xì + 1 đèn lồng lên các chạc cành (chỉ chỗ còn khoảng trống bên
+  /// dưới, không lọt ra ngoài khung ảnh).
+  static void _hangTet(Canvas c, List<Offset> perches, {required int lantern}) {
+    var hung = 0;
+    for (final (i, p) in perches.indexed) {
+      if (hung >= 4) break;
+      if (p.dy > _branchSize.height - 70 || p.dx < 30 || p.dx > 420) continue;
+      if (i == lantern) {
+        paintLantern(c, p, .9, thread: 10);
+      } else {
+        paintLiXi(
+          c,
+          p,
+          .95,
+          thread: 8.0 + (i * 7) % 10,
+          rot: ((i * 37) % 11 - 5) * .02,
+        );
+      }
+      hung++;
+    }
+  }
+
+  static const _branchSize = cornerSize;
 
   void _branch(
     Canvas c,
@@ -629,7 +920,9 @@ class _BackdropPainter extends CustomPainter {
     String key,
     void Function(Canvas) paint, {
     required bool right,
+    Offset? root,
     double sway = 0,
+    double? alpha,
   }) {
     final w = math.min(_branchSize.width, size.width * .55);
     final h = w * _branchSize.height / _branchSize.width;
@@ -639,21 +932,20 @@ class _BackdropPainter extends CustomPainter {
       w,
       h,
     );
-    final img = bake('branch.$key', _branchSize, _scale, paint);
-    final opacity = dark ? .82 : .9;
+    final img = _coverArt('branch.$key', _branchSize, paint);
+    if (_warming) return;
+    final opacity = (alpha ?? (dark ? .82 : .9)) * _veil;
     if (sway == 0) {
       stamp(c, img, dst, opacity: opacity, scale: _scale);
       return;
     }
     // Xoay quanh gốc cành (điểm `from` lúc vẽ cành) → ngọn rung, gốc đứng yên.
-    final root =
-        dst.topLeft +
-        (right ? const Offset(456, 300) : const Offset(-4, 318)) *
-            (w / _branchSize.width);
+    root ??= right ? const Offset(456, 300) : const Offset(-4, 318);
+    final pivot = dst.topLeft + root * (w / _branchSize.width);
     c.save();
-    c.translate(root.dx, root.dy);
+    c.translate(pivot.dx, pivot.dy);
     c.rotate(sway);
-    c.translate(-root.dx, -root.dy);
+    c.translate(-pivot.dx, -pivot.dy);
     stamp(c, img, dst, opacity: opacity, quality: FilterQuality.low);
     c.restore();
   }
@@ -709,7 +1001,52 @@ class _BackdropPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _BackdropPainter old) =>
-      old.theme != theme || old.dark != dark || old.still != still;
+      old.occasion != occasion ||
+      old.theme != theme ||
+      old.dark != dark ||
+      old.still != still ||
+      old.animate != animate;
+}
+
+/// Giờ của câu chuyện (giây) ứng với đồng hồ [clock]. URL có `?chapter=N` →
+/// lệch đi 1 khoảng cố định để lần vẽ đầu tiên rơi đúng đầu trang N.
+double _storyTime(double clock) {
+  final page = HolidayController.storyStart;
+  if (page == null) return clock;
+  return clock + (_storyShift ??= page * KitChapter.seconds - clock);
+}
+
+double? _storyShift;
+
+/// Nhịp [HolidayClock.slow] nhưng chỉ báo lúc chương truyện đang mờ sang
+/// chương sau (+1 nhịp để vẽ chương mới rõ hẳn) → ở mức lite nền chỉ vẽ lại
+/// ~[KitChapter.fade] giây mỗi [KitChapter.seconds] giây, còn lại đứng yên.
+class _StoryBeat extends ChangeNotifier {
+  static final instance = _StoryBeat();
+
+  bool _fading = false;
+
+  void _tick() {
+    final into = _storyTime(HolidayClock.seconds) % KitChapter.seconds;
+    final fading = into >= KitChapter.seconds - KitChapter.fade;
+    if (fading || _fading) notifyListeners();
+    _fading = fading;
+  }
+
+  @override
+  void addListener(VoidCallback listener) {
+    if (!hasListeners) HolidayClock.slow.addListener(_tick);
+    super.addListener(listener);
+  }
+
+  @override
+  void removeListener(VoidCallback listener) {
+    super.removeListener(listener);
+    if (!hasListeners) {
+      HolidayClock.slow.removeListener(_tick);
+      _fading = false;
+    }
+  }
 }
 
 // ============================================================
