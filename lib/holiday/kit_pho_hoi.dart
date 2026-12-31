@@ -89,7 +89,7 @@ class PhoHoiKit extends HolidayKit {
       lightAlpha: .92,
     ),
   ];
-  static const _strip = KitStrip(_waterSize, _water);
+  static const _strip = KitStrip(_waterSize, _water, flow: 6);
 
   @override
   List<KitScene> get scenes => _scenes;

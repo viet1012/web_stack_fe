@@ -72,6 +72,8 @@ abstract final class HolidayQuality {
     if (!measure || _urlMotion != null) return;
     HolidayClock.onRunning = _onRunning;
     HolidayClock.onTick = _onTick;
+    // Vừa nhường cho app → khoảng đứng hình không phải do máy chậm.
+    HolidayClock.onResume = settle;
   }
 
   static void _apply(HolidayMotion m) {

@@ -87,7 +87,7 @@ class TriAnKit extends HolidayKit {
       lightAlpha: .94,
     ),
   ];
-  static const _strip = KitStrip(_waterSize, _water);
+  static const _strip = KitStrip(_waterSize, _water, flow: 6);
 
   @override
   List<KitScene> get scenes => _scenes;

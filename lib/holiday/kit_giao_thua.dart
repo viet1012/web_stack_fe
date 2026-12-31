@@ -108,7 +108,7 @@ class GiaoThuaKit extends HolidayKit {
       lightAlpha: .94,
     ),
   ];
-  static const _strip = KitStrip(_riverSize, _river);
+  static const _strip = KitStrip(_riverSize, _river, flow: 7);
 
   @override
   List<KitScene> get scenes => _scenes;

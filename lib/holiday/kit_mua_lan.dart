@@ -87,6 +87,7 @@ class MuaLanKit extends HolidayKit {
   static final _strip = KitStrip(
     _cloudSize,
     (c, dark) => _paintClouds(c, dark: dark),
+    flow: 4,
   );
 
   @override

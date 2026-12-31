@@ -328,4 +328,66 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 80));
     expect(HolidayClock.seconds, t);
   });
+
+  testWidgets('đồng hồ hiệu ứng đi theo mốc vsync của khung hình', (t) async {
+    void noop() {}
+    HolidayClock.fast.addListener(noop);
+    final seen = <double>[];
+    Future<void> frame(int ms) async {
+      t.binding.scheduleFrameCallback((_) => seen.add(HolidayClock.seconds));
+      await t.pump(Duration(milliseconds: ms));
+    }
+
+    await frame(0);
+    await frame(33);
+    await frame(50);
+    await frame(5000); // tab ẩn lâu → chỉ tính 0.1 s
+    expect(seen[1] - seen[0], closeTo(.033, 1e-6));
+    expect(seen[2] - seen[1], closeTo(.050, 1e-6));
+    expect(seen[3] - seen[2], closeTo(.1, 1e-6));
+    // Đọc trong cùng 1 khung → cùng 1 giá trị.
+    t.binding.scheduleFrameCallback((_) {
+      expect(HolidayClock.seconds, HolidayClock.seconds);
+    });
+    await t.pump(const Duration(milliseconds: 16));
+    HolidayClock.fast.removeListener(noop);
+    expect(HolidayClock.running, isFalse);
+  });
+
+  testWidgets('app đang vẽ (cuộn, hover…) → trang trí nhường, hết bận chạy '
+      'tiếp', (t) async {
+    final realNow = HolidayClock.debugNow;
+    HolidayClock.debugNow = () => t.binding.clock.now().millisecondsSinceEpoch;
+    addTearDown(() {
+      HolidayClock.debugNow = realNow;
+      HolidayClock.resetYield();
+    });
+    HolidayClock.resetYield();
+    var fired = 0;
+    void onFast() => fired++;
+    HolidayClock.fast.addListener(onFast);
+    Future<void> appFrames(int n) async {
+      for (var i = 0; i < n; i++) {
+        t.binding.scheduleFrame();
+        await t.pump(const Duration(milliseconds: 16));
+      }
+    }
+
+    // 1 lần cập nhật lẻ (đồng hồ mỗi giây) không tính là bận.
+    await appFrames(1);
+    expect(HolidayClock.yielding, isFalse);
+
+    await appFrames(10); // app vẽ liên tục 60 khung/giây
+    expect(HolidayClock.yielding, isTrue);
+    fired = 0;
+    await appFrames(30);
+    expect(fired, 0, reason: 'đang nhường thì không giành khung hình');
+
+    await t.pump(const Duration(milliseconds: 1500));
+    expect(HolidayClock.yielding, isFalse);
+    expect(fired, greaterThan(0));
+
+    HolidayClock.fast.removeListener(onFast);
+    HolidayClock.resetYield();
+  });
 }

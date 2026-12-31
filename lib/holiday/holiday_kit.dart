@@ -141,5 +141,10 @@ class KitScene {
 class KitStrip {
   final Size size;
   final void Function(Canvas c, bool dark) paint;
-  const KitStrip(this.size, this.paint);
+
+  /// Trôi ngang liên tục (px/giây): sông nước, mây. 0 = chỉ đung đưa theo
+  /// cả cảnh.
+  final double flow;
+
+  const KitStrip(this.size, this.paint, {this.flow = 0});
 }

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
@@ -27,6 +28,10 @@ double bakeScale([double zoom = 1]) {
 
 final _baked = <String, ui.Image>{};
 
+/// Lần cuối mỗi ảnh được dùng (ms, theo [_uptime]) → biết ảnh nào đã bỏ.
+final _used = <String, int>{};
+final _uptime = Stopwatch()..start();
+
 /// Vẽ [paint] vào ảnh cỡ [size] (px logic) ở độ nét [scale]; gọi lại cùng
 /// [key] → trả ảnh đã có. [paint] được phép gọi [bake] tiếp.
 ui.Image bake(
@@ -36,6 +41,7 @@ ui.Image bake(
   void Function(Canvas) paint,
 ) {
   final id = '$key@$scale';
+  _used[id] = _uptime.elapsedMilliseconds;
   final cached = _baked[id];
   if (cached != null) return cached;
   final w = (size.width * scale).round(), h = (size.height * scale).round();
@@ -48,6 +54,61 @@ ui.Image bake(
   return _baked[id] = img;
 }
 
+/// Số ảnh vẽ sẵn đang giữ (để kiểm thử).
+@visibleForTesting
+int get bakedCount => _baked.length;
+
+/// Đồng hồ (ms) dùng làm mốc cho [trimBaked].
+@visibleForTesting
+int get bakeClock => _uptime.elapsedMilliseconds;
+
+/// Giải phóng mọi ảnh vẽ sẵn không được dùng từ mốc [since] (ms, đồng hồ của
+/// [BakeJanitor]); ảnh xem trước theme (`thumb.`) nhỏ, giữ lại. Trả về số ảnh
+/// đã giải phóng.
+///
+/// An toàn với ảnh đang hiện: lớp đã vẽ giữ bản riêng của nó; lần vẽ sau cần
+/// lại thì [bake] tạo ảnh mới.
+int trimBaked(int since) {
+  var freed = 0;
+  _baked.removeWhere((id, img) {
+    if (id.startsWith('thumb.') || (_used[id] ?? 0) >= since) return false;
+    if (id.startsWith('sheet:')) SpriteSheet._cache.remove(id.substring(6));
+    _used.remove(id);
+    img.dispose();
+    freed++;
+    return true;
+  });
+  return freed;
+}
+
+/// Dọn ảnh vẽ sẵn khi trang trí đổi hẳn diện mạo (đổi theme, sáng / tối, độ
+/// nét, tắt hiệu ứng): ảnh của diện mạo cũ (vài MB mỗi tranh nền) không còn
+/// nằm mãi trong RAM.
+abstract final class BakeJanitor {
+  static Object? _look = const _NoLook();
+  static int _since = 0;
+  static Timer? _timer;
+
+  /// Báo diện mạo đang hiện (null = không có trang trí). Đổi → vài giây sau
+  /// (đủ để diện mạo mới vẽ xong) bỏ mọi ảnh không được dùng kể từ lúc đổi.
+  static void look(Object? look) {
+    if (look == _look) return;
+    final first = _look is _NoLook;
+    _look = look;
+    if (first) return;
+    _since = _uptime.elapsedMilliseconds;
+    _timer?.cancel();
+    _timer = Timer(const Duration(seconds: 4), () {
+      _timer = null;
+      trimBaked(_since);
+    });
+  }
+}
+
+class _NoLook {
+  const _NoLook();
+}
+
 /// Dán ảnh [img] vào khung [dst]. Khung đúng cỡ ảnh ([scale] = độ nét lúc vẽ)
 /// → làm tròn về pixel và chép thẳng, không phải nội suy.
 void stamp(
@@ -56,11 +117,17 @@ void stamp(
   Rect dst, {
   double opacity = 1,
   double? scale,
+  FilterQuality? quality,
 }) {
-  final exact = scale != null && (dst.width * scale - img.width).abs() < 1;
+  // Có [quality] (canvas đang xoay, nghiêng) → không làm tròn về pixel.
+  final exact =
+      quality == null &&
+      scale != null &&
+      (dst.width * scale - img.width).abs() < 1;
   final paint = Paint()
     ..color = Color.fromRGBO(255, 255, 255, opacity)
-    ..filterQuality = exact ? FilterQuality.none : FilterQuality.medium;
+    ..filterQuality =
+        quality ?? (exact ? FilterQuality.none : FilterQuality.medium);
   if (exact && scale == 1) {
     c.drawImage(
       img,
@@ -127,8 +194,17 @@ class SpriteSheet {
     String key,
     double scale,
     List<Sprite> Function() build,
-  ) => _cache.putIfAbsent('$key@$scale', () {
-    final sprites = build();
+  ) {
+    final id = '$key@$scale';
+    final hit = _cache[id];
+    if (hit != null) {
+      _used['sheet:$id'] = _uptime.elapsedMilliseconds;
+      return hit;
+    }
+    return _cache[id] = _build(key, scale, build());
+  }
+
+  static SpriteSheet _build(String key, double scale, List<Sprite> sprites) {
     const gap = 2.0;
     var w = gap, h = 0.0;
     for (final s in sprites) {
@@ -158,7 +234,7 @@ class SpriteSheet {
       }
     });
     return SpriteSheet._(img, scale, rects, anchors);
-  });
+  }
 }
 
 /// Gom các hình của 1 khung rồi vẽ 1 lần bằng `drawRawAtlas`.
