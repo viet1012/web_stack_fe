@@ -1,10 +1,14 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../calendar/work_calendar.dart';
+import '../holiday/goat_art.dart';
+import '../holiday/holiday_art.dart' show Bloom, paintBloom, paintBranch;
 import '../holiday/vn_lunar_calendar.dart';
 import '../theme/dash_theme.dart';
-import 'form_ui.dart' show PanelHeader, showDashDialog;
+import 'form_ui.dart' show showDashDialog;
 
 // ============================================================
 // HELPERS
@@ -41,6 +45,42 @@ String _dm(DateTime d) =>
 String _range(DateTime a, DateTime b) => a == b
     ? '${_weekdays[a.weekday - 1]}, ${_dm(a)}'
     : '${_weekdays[a.weekday - 1]} ${_dm(a)} – ${_weekdays[b.weekday - 1]} ${_dm(b)}';
+
+/// Tên tháng âm lịch kiểu lịch giấy: Giêng, 2, … 11, Chạp.
+String _lunarMonthName(LunarDate l) =>
+    '${switch (l.month) {
+      1 => 'Giêng',
+      12 => 'Chạp',
+      final m => '$m',
+    }}${l.leap ? ' nhuận' : ''}';
+
+/// Khoảng âm lịch của 1 tháng dương, vd. "Âm lịch: tháng 11 – Chạp · Bính Ngọ"
+/// hoặc "Âm lịch: Chạp Bính Ngọ – Giêng Đinh Mùi".
+String _lunarSpan(DateTime month) {
+  final a = VnLunarCalendar.fromSolar(month);
+  final b = VnLunarCalendar.fromSolar(DateTime(month.year, month.month + 1, 0));
+  if (a.year != b.year) {
+    return 'Âm lịch: ${_lunarMonthName(a)} ${LunarDate.canChi(a.year)} – '
+        '${_lunarMonthName(b)} ${LunarDate.canChi(b.year)}';
+  }
+  final months = a.month == b.month && a.leap == b.leap
+      ? _lunarMonthName(a)
+      : '${_lunarMonthName(a)} – ${_lunarMonthName(b)}';
+  return 'Âm lịch: tháng $months · ${LunarDate.canChi(a.year)}';
+}
+
+/// Mùng 1 Tết Nguyên Đán trong năm dương [year] (luôn rơi vào 21/1 – 20/2).
+DateTime? _tetOf(int year) {
+  for (
+    var d = DateTime(year, 1, 19);
+    d.month < 3;
+    d = DateTime(year, d.month, d.day + 1)
+  ) {
+    final l = VnLunarCalendar.fromSolar(d);
+    if (l.day == 1 && l.month == 1 && !l.leap) return d;
+  }
+  return null;
+}
 
 /// Tooltip nút lịch ở header.
 String workCalendarTooltip(DateTime now) {
@@ -219,7 +259,14 @@ class _WorkCalendarPopoverState extends State<WorkCalendarPopover> {
                   nav(LucideIcons.chevronRight, 'Tháng sau', 1),
                 ],
               ),
-              const SizedBox(height: 6),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(4, 0, 4, 0),
+                child: Text(
+                  _lunarSpan(_month),
+                  style: TextStyle(color: c.muted, fontSize: 11.5, height: 1.3),
+                ),
+              ),
+              const SizedBox(height: 8),
               _MonthGrid(
                 year: year,
                 month: _month,
@@ -360,10 +407,8 @@ class _WorkYearDialogState extends State<WorkYearDialog> {
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    PanelHeader(
-                      icon: LucideIcons.calendarDays,
-                      title: 'Lịch làm việc ${_year.year}',
-                      subtitle: _year.source,
+                    _YearHeader(
+                      year: _year,
                       onClose: () => Navigator.of(context).maybePop(),
                       trailing: wide
                           ? const SizedBox(width: 280, child: _ShiftSwitch())
@@ -445,17 +490,46 @@ class _WorkYearDialogState extends State<WorkYearDialog> {
     },
   );
 
+  /// Mùng 1 Tết của năm đang xem (tháng đó có nhãn "Tết").
+  late final DateTime? _tet = _tetOf(_year.year);
+
+  /// Mùa theo lịch giấy: Xuân (1–3), Hạ, Thu, Đông.
+  static (IconData, Color, String) _season(int m) => switch ((m - 1) ~/ 3) {
+    0 => (LucideIcons.flower2, const Color(0xFFE0568F), 'Mùa xuân'),
+    1 => (LucideIcons.sun, const Color(0xFFE59A1F), 'Mùa hạ'),
+    2 => (LucideIcons.leaf, const Color(0xFFE07A2A), 'Mùa thu'),
+    _ => (LucideIcons.snowflake, const Color(0xFF3B8FD9), 'Mùa đông'),
+  };
+
   Widget _monthCard(int m, WorkShift shift) {
     final c = context.dash;
     final current = _today.year == _year.year && _today.month == m;
     final past = daysBetween(DateTime(_year.year, m + 1), _today) >= 0;
+    final tet = _tet?.month == m ? _tet : null;
+    final (icon, tone, seasonName) = _season(m);
     return Container(
       padding: const EdgeInsets.fromLTRB(9, 9, 9, 7),
       decoration: BoxDecoration(
         color: past ? c.bg : null,
+        gradient: tet != null && !past
+            ? LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  const Color(
+                    0xFFE8394F,
+                  ).withValues(alpha: context.isDark ? .16 : .08),
+                  const Color(0x00E8394F),
+                ],
+              )
+            : null,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
-          color: current ? c.brand : c.border,
+          color: current
+              ? c.brand
+              : tet != null && !past
+              ? const Color(0xFFE8394F).withValues(alpha: .45)
+              : c.border,
           width: current ? 1.5 : 1,
         ),
       ),
@@ -466,6 +540,11 @@ class _WorkYearDialogState extends State<WorkYearDialog> {
             padding: const EdgeInsets.fromLTRB(5, 0, 5, 5),
             child: Row(
               children: [
+                Tooltip(
+                  message: seasonName,
+                  child: Icon(icon, size: 13, color: past ? c.faint : tone),
+                ),
+                const SizedBox(width: 6),
                 Expanded(
                   child: Text(
                     'Tháng $m',
@@ -476,6 +555,10 @@ class _WorkYearDialogState extends State<WorkYearDialog> {
                     ),
                   ),
                 ),
+                if (tet != null) ...[
+                  _TetChip(tet: tet, dim: past),
+                  if (past) const SizedBox(width: 6),
+                ],
                 if (past)
                   Icon(
                     LucideIcons.check,
@@ -622,6 +705,15 @@ class _MonthGrid extends StatelessWidget {
 
     final lunar = _lunarOf(date);
     final newMoon = lunar.day == 1;
+    final fullMoon = lunar.day == 15;
+    final tetDay = !lunar.leap && lunar.month == 1 && lunar.day <= 3;
+    final dark = context.isDark;
+    // Mùng 1 đỏ, rằm vàng như lịch giấy (chỉ ô chưa tô màu, chưa qua).
+    final lunarAccent = newMoon
+        ? (dark ? const Color(0xFFF87171) : const Color(0xFFDC2626))
+        : fullMoon
+        ? (dark ? const Color(0xFFFBBF24) : const Color(0xFFB7791F))
+        : null;
 
     Widget cell = AnimatedOpacity(
       duration: Motion.of(context, Motion.fast),
@@ -652,6 +744,19 @@ class _MonthGrid extends StatelessWidget {
               Positioned.fill(
                 child: _TodayMark(radius: radius, onColor: color != null),
               ),
+            if (tetDay)
+              Positioned(
+                top: large ? 1.5 : 1,
+                right: large ? 2.5 : 1.5,
+                width: large ? 11 : 8.5,
+                height: large ? 11 : 8.5,
+                child: IgnorePointer(
+                  child: Opacity(
+                    opacity: past ? .5 : 1,
+                    child: const CustomPaint(painter: _BlossomPainter()),
+                  ),
+                ),
+              ),
             Column(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -676,11 +781,9 @@ class _MonthGrid extends StatelessWidget {
                         ? fg
                         : color != null || isToday
                         ? fg.withValues(alpha: .85)
-                        : newMoon
-                        ? c.text
-                        : c.muted,
+                        : lunarAccent ?? c.muted,
                     fontSize: large ? 9.5 : 8.5,
-                    fontWeight: newMoon ? FontWeight.w700 : null,
+                    fontWeight: lunarAccent != null ? FontWeight.w700 : null,
                     height: 1.15,
                   ),
                 ),
@@ -691,7 +794,7 @@ class _MonthGrid extends StatelessWidget {
       ),
     );
 
-    if (off != null || isToday) {
+    if (off != null || isToday || tetDay || fullMoon) {
       cell = Tooltip(
         message: [
           [
@@ -701,7 +804,12 @@ class _MonthGrid extends StatelessWidget {
           ].join(' · '),
           [
             if (kind != null) kind.description,
-            'Âm lịch ${lunar.day}/${lunar.month}',
+            if (tetDay)
+              'Mùng ${lunar.day} Tết ${LunarDate.canChi(lunar.year)}'
+            else if (fullMoon)
+              'Rằm tháng ${_lunarMonthName(lunar)}'
+            else
+              'Âm lịch ${lunar.day}/${lunar.month}',
           ].join(' · '),
         ].join('\n'),
         child: cell,
@@ -864,80 +972,101 @@ class _CountdownCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final n = WorkCalendar.next(today);
+    final zodiac = LunarDate.canChi(WorkCalendar.yearFor(today).year);
     const sub = TextStyle(color: Color(0xE6FFFFFF), fontSize: 12, height: 1.35);
 
     return Container(
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+      clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(12),
         gradient: const LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [Color(0xFF991B1B), Color(0xFFDC2626)],
+          colors: [Color(0xFF7F1D1D), Color(0xFFB91C1C), Color(0xFFDC2626)],
+          stops: [0, .55, 1],
+        ),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x33B91C1C),
+            blurRadius: 14,
+            offset: Offset(0, 6),
+          ),
+        ],
+      ),
+      child: CustomPaint(
+        painter: const _TetCardPainter(),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
+          child: Row(
+            children: [
+              Expanded(child: _countdown(n, sub)),
+              const SizedBox(width: 6),
+              _ZodiacBadge(name: zodiac),
+            ],
+          ),
         ),
       ),
-      child: n == null
-          ? Text(
-              'Đã hết các kỳ nghỉ trong lịch ${WorkCalendar.years.last.year}. '
-              'Lịch năm sau chưa được cập nhật.',
-              style: sub,
-            )
-          : Row(
-              children: [
-                Column(
-                  children: [
-                    Text(
-                      '${n.days}',
-                      style: displayText(
-                        size: 34,
-                        weight: FontWeight.w700,
-                        color: const Color(0xFFFFE08A),
-                        height: 1,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    const Text('ngày', style: sub),
-                  ],
-                ),
-                Container(
-                  width: 1,
-                  height: 44,
-                  margin: const EdgeInsets.symmetric(horizontal: 14),
-                  color: Colors.white24,
-                ),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        n.ongoing
-                            ? 'Đang nghỉ, còn lại'
-                            : 'Còn lại đến kỳ nghỉ',
-                        style: sub,
-                      ),
-                      Text(
-                        n.brk.title,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: displayText(
-                          size: 15.5,
-                          weight: FontWeight.w700,
-                          color: Colors.white,
-                          height: 1.3,
-                        ),
-                      ),
-                      Text(
-                        '${_range(n.brk.start, n.brk.end)} · '
-                        'nghỉ\u00A0${n.brk.days}\u00A0ngày',
-                        style: sub,
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
     );
   }
+
+  Widget _countdown(NextBreak? n, TextStyle sub) => n == null
+      ? Text(
+          'Đã hết các kỳ nghỉ trong lịch ${WorkCalendar.years.last.year}. '
+          'Lịch năm sau chưa được cập nhật.',
+          style: sub,
+        )
+      : Row(
+          children: [
+            Column(
+              children: [
+                Text(
+                  '${n.days}',
+                  style: displayText(
+                    size: 34,
+                    weight: FontWeight.w700,
+                    color: const Color(0xFFFFE08A),
+                    height: 1,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text('ngày', style: sub),
+              ],
+            ),
+            Container(
+              width: 1,
+              height: 44,
+              margin: const EdgeInsets.symmetric(horizontal: 14),
+              color: Colors.white24,
+            ),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    n.ongoing ? 'Đang nghỉ, còn lại' : 'Còn lại đến kỳ nghỉ',
+                    style: sub,
+                  ),
+                  Text(
+                    n.brk.title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: displayText(
+                      size: 15.5,
+                      weight: FontWeight.w700,
+                      color: Colors.white,
+                      height: 1.3,
+                    ),
+                  ),
+                  Text(
+                    '${_range(n.brk.start, n.brk.end)} · '
+                    'nghỉ\u00A0${n.brk.days}\u00A0ngày',
+                    style: sub,
+                  ),
+                ],
+              ),
+            ),
+          ],
+        );
 }
 
 // ============================================================
@@ -1311,4 +1440,387 @@ class _ShiftSwitch extends StatelessWidget {
       ),
     );
   }
+}
+
+// ============================================================
+// TRANG TRÍ NĂM ÂM LỊCH (con giáp, hoa mai, mây vàng)
+// ============================================================
+
+/// Header lịch năm: huy hiệu con giáp, chip "Xuân Đinh Mùi", cành mai mờ.
+class _YearHeader extends StatelessWidget {
+  final WorkYear year;
+  final VoidCallback onClose;
+  final Widget? trailing;
+  const _YearHeader({required this.year, required this.onClose, this.trailing});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.dash;
+    final small = MediaQuery.sizeOf(context).width < 600;
+    return CustomPaint(
+      painter: _HeaderBackdrop(dark: context.isDark),
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(small ? 16 : 22, 16, 14, 14),
+        child: Row(
+          children: [
+            _GoatMedallion(size: small ? 44 : 52),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(
+                        'Lịch làm việc ${year.year}',
+                        style: displayText(
+                          size: 18,
+                          weight: FontWeight.w700,
+                          color: c.text,
+                          letterSpacing: -.2,
+                        ),
+                      ),
+                      _ZodiacChip(label: 'Xuân ${LunarDate.canChi(year.year)}'),
+                    ],
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    year.source,
+                    style: TextStyle(color: c.muted, fontSize: 13, height: 1.4),
+                  ),
+                ],
+              ),
+            ),
+            if (trailing != null) ...[const SizedBox(width: 8), trailing!],
+            const SizedBox(width: 4),
+            Tooltip(
+              message: 'Đóng (Esc)',
+              child: IconButton(
+                onPressed: onClose,
+                icon: const Icon(LucideIcons.x, size: 18),
+                color: c.muted,
+                visualDensity: VisualDensity.compact,
+                style: IconButton.styleFrom(
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Huy hiệu tròn đỏ viền vàng có chú dê năm Mùi.
+class _GoatMedallion extends StatelessWidget {
+  final double size;
+  const _GoatMedallion({required this.size});
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: size,
+    height: size,
+    padding: EdgeInsets.all(size * .1),
+    decoration: const BoxDecoration(
+      shape: BoxShape.circle,
+      gradient: RadialGradient(
+        center: Alignment(-.3, -.35),
+        colors: [Color(0xFFF0505F), Color(0xFFB71C33), Color(0xFF7F1424)],
+        stops: [0, .6, 1],
+      ),
+      border: Border.fromBorderSide(
+        BorderSide(color: Color(0xFFF2C25B), width: 1.6),
+      ),
+      boxShadow: [
+        BoxShadow(
+          color: Color(0x40B71C33),
+          blurRadius: 10,
+          offset: Offset(0, 3),
+        ),
+      ],
+    ),
+    child: const RepaintBoundary(child: CustomPaint(painter: _GoatPainter())),
+  );
+}
+
+/// Chip vàng "Xuân Đinh Mùi".
+class _ZodiacChip extends StatelessWidget {
+  final String label;
+  const _ZodiacChip({required this.label});
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = context.isDark;
+    final ink = dark ? const Color(0xFFFFE08A) : const Color(0xFF8A5A14);
+    return Container(
+      padding: const EdgeInsets.fromLTRB(7, 3, 9, 3),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(20),
+        gradient: LinearGradient(
+          colors: dark
+              ? const [Color(0x40FFD36B), Color(0x1AFFD36B)]
+              : const [Color(0xFFFFF3D0), Color(0xFFFFE3A0)],
+        ),
+        border: Border.all(
+          color: const Color(0xFFE0A93A).withValues(alpha: .7),
+        ),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const SizedBox(
+            width: 12,
+            height: 12,
+            child: CustomPaint(painter: _BlossomPainter()),
+          ),
+          const SizedBox(width: 5),
+          Text(
+            label,
+            style: TextStyle(
+              color: ink,
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              height: 1.2,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Dê + tên năm ở góc thẻ đếm ngược.
+class _ZodiacBadge extends StatelessWidget {
+  final String name;
+  const _ZodiacBadge({required this.name});
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+    message: 'Năm $name',
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const SizedBox(
+          width: 58,
+          height: 48,
+          child: RepaintBoundary(child: CustomPaint(painter: _GoatPainter())),
+        ),
+        const SizedBox(height: 3),
+        Text(
+          name,
+          maxLines: 1,
+          style: const TextStyle(
+            color: Color(0xFFFFE08A),
+            fontSize: 10.5,
+            fontWeight: FontWeight.w700,
+            letterSpacing: .2,
+            height: 1.1,
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+/// Nhãn "Tết" trên thẻ tháng có mùng 1 Tết.
+class _TetChip extends StatelessWidget {
+  final DateTime tet;
+  final bool dim;
+  const _TetChip({required this.tet, required this.dim});
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+    message:
+        'Tết ${LunarDate.canChi(tet.year)} · mùng 1 vào ${_range(tet, tet)}',
+    child: Opacity(
+      opacity: dim ? .55 : 1,
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(4, 1.5, 6, 1.5),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(6),
+          gradient: const LinearGradient(
+            colors: [Color(0xFFE8394F), Color(0xFFB71C33)],
+          ),
+        ),
+        child: const Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(
+              width: 10,
+              height: 10,
+              child: CustomPaint(painter: _BlossomPainter()),
+            ),
+            SizedBox(width: 3),
+            Text(
+              'Tết',
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 10.5,
+                fontWeight: FontWeight.w700,
+                height: 1.2,
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+/// Chú dê vừa khung, căn giữa.
+class _GoatPainter extends CustomPainter {
+  const _GoatPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const art = GoatArt.size;
+    final s = math.min(size.width / art.width, size.height / art.height);
+    canvas.save();
+    canvas.translate(
+      (size.width - art.width * s) / 2,
+      (size.height - art.height * s) / 2,
+    );
+    canvas.scale(s);
+    GoatArt.paint(canvas);
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_GoatPainter old) => false;
+}
+
+/// 1 bông mai vàng vừa khung.
+class _BlossomPainter extends CustomPainter {
+  const _BlossomPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) => paintBloom(
+    canvas,
+    size.center(Offset.zero),
+    size.shortestSide / 2,
+    .3,
+    Bloom.mai,
+  );
+
+  @override
+  bool shouldRepaint(_BlossomPainter old) => false;
+}
+
+/// Mây xoắn cát tường: 3 nét cung lồng nhau.
+void _swirl(Canvas c, Offset o, double r, Paint p) {
+  c.drawArc(
+    Rect.fromCircle(center: o, radius: r),
+    math.pi * .2,
+    math.pi * 1.6,
+    false,
+    p,
+  );
+  c.drawArc(
+    Rect.fromCircle(center: o + Offset(r * .25, 0), radius: r * .55),
+    math.pi * 1.1,
+    math.pi * 1.5,
+    false,
+    p,
+  );
+  c.drawArc(
+    Rect.fromCircle(center: o + Offset(r * 1.6, r * .3), radius: r * .7),
+    math.pi,
+    math.pi * 1.2,
+    false,
+    p,
+  );
+}
+
+/// Nền thẻ đếm ngược: mây vàng mờ, viền vàng trong, hoa mai góc.
+class _TetCardPainter extends CustomPainter {
+  const _TetCardPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final gold = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.1
+      ..strokeCap = StrokeCap.round
+      ..color = const Color(0x2EFFD36B);
+    for (final (fx, fy, r) in const [
+      (.30, .12, 16.0),
+      (.55, .95, 20.0),
+      (.08, .92, 13.0),
+    ]) {
+      _swirl(canvas, Offset(size.width * fx, size.height * fy), r, gold);
+    }
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        (Offset.zero & size).deflate(3),
+        const Radius.circular(9),
+      ),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = .8
+        ..color = const Color(0x4DFFD36B),
+    );
+    paintBloom(canvas, Offset(size.width - 9, 9), 4.6, .3, Bloom.mai);
+    paintBloom(canvas, Offset(size.width - 20, 5.5), 3.2, 1.1, Bloom.mai);
+    paintBloom(canvas, Offset(9, size.height - 8), 3.8, .8, Bloom.dao);
+  }
+
+  @override
+  bool shouldRepaint(_TetCardPainter old) => false;
+}
+
+/// Nền header lịch năm: dải ấm nhạt, mây vàng, cành mai mờ bên phải.
+class _HeaderBackdrop extends CustomPainter {
+  final bool dark;
+  const _HeaderBackdrop({required this.dark});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    canvas.drawRect(
+      rect,
+      Paint()
+        ..shader = LinearGradient(
+          colors: dark
+              ? const [Color(0x2EB71C1C), Color(0x08B71C1C), Color(0x1AFFC94A)]
+              : const [Color(0x1FE8394F), Color(0x06E8394F), Color(0x24FFC94A)],
+          stops: const [0, .5, 1],
+        ).createShader(rect),
+    );
+    final line = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.1
+      ..strokeCap = StrokeCap.round
+      ..color = dark ? const Color(0x24FFD36B) : const Color(0x38D9A441);
+    _swirl(canvas, Offset(size.width * .46, size.height * .28), 14, line);
+    _swirl(canvas, Offset(size.width * .62, size.height * .82), 18, line);
+    canvas.save();
+    canvas.clipRect(rect);
+    canvas.saveLayer(
+      rect,
+      Paint()..color = Color.fromRGBO(255, 255, 255, dark ? .45 : .6),
+    );
+    paintBranch(
+      canvas,
+      from: Offset(size.width + 6, size.height + 6),
+      angle: -math.pi * .84,
+      length: math.min(230, size.width * .32),
+      width: 4,
+      seed: 11,
+      bloom: Bloom.mai,
+      bloomSize: 5.5,
+      accent: Bloom.dao,
+      droop: .2,
+    );
+    canvas.restore();
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_HeaderBackdrop old) => old.dark != dark;
 }

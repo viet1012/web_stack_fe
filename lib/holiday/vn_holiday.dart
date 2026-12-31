@@ -15,6 +15,7 @@ import 'kit_pho_hoi.dart';
 import 'kit_ruoc_den.dart';
 import 'kit_tri_an.dart';
 import 'kit_vuon_hoa.dart';
+import 'kit_xuan_mui.dart';
 import 'vn_lunar_calendar.dart';
 
 /// Kiểu hạt rơi / bay trên màn hình.
@@ -116,6 +117,13 @@ enum HolidayTheme {
     secondary: Color(0xFFE0A94E),
     icon: LucideIcons.landmark,
     kit: DiSanKit(),
+  ),
+  xuanMui(
+    label: 'Năm Mùi',
+    primary: Color(0xFFE59A1F),
+    secondary: Color(0xFFE0568F),
+    icon: LucideIcons.sprout,
+    kit: XuanMuiKit(),
   ),
   giaoThua(
     label: 'Giao thừa',
@@ -246,6 +254,7 @@ enum VnHoliday {
     label: 'Chúc Mừng Năm Mới',
     greeting: 'An khang thịnh vượng, vạn sự như ý!',
     themes: [
+      HolidayTheme.xuanMui,
       HolidayTheme.maiDao,
       HolidayTheme.muaLan,
       HolidayTheme.phoHoi,
@@ -299,6 +308,7 @@ enum VnHoliday {
     greeting: 'Chúc mừng năm mới — một năm thật nhiều thành công!',
     themes: [
       HolidayTheme.japan,
+      HolidayTheme.xuanMui,
       HolidayTheme.fireworks,
       HolidayTheme.giaoThua,
       HolidayTheme.maiDao,

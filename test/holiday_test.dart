@@ -104,13 +104,13 @@ void main() {
     await HolidayController.setTheme(HolidayTheme.fireworks);
     expect(shown(VnHoliday.newYear), HolidayTheme.fireworks);
     expect(HolidayController.scene!.label, 'Happy New Year');
-    expect(shown(VnHoliday.tet), HolidayTheme.maiDao);
+    expect(shown(VnHoliday.tet), HolidayTheme.xuanMui);
 
     // Nhớ sau khi mở lại trang.
     HolidayController.picks.value = const {};
     await HolidayController.load();
     expect(shown(VnHoliday.newYear), HolidayTheme.fireworks);
-    expect(shown(VnHoliday.tet), HolidayTheme.maiDao);
+    expect(shown(VnHoliday.tet), HolidayTheme.xuanMui);
   });
 
   test('tắt riêng hình nền, nhớ sau khi mở lại trang', () async {
