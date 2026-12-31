@@ -7,10 +7,14 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'holiday_kit.dart';
 import 'holiday_quality.dart';
 import 'kit_di_san.dart';
+import 'kit_giao_thua.dart';
 import 'kit_lang_que.dart';
+import 'kit_lang_tuyet.dart';
 import 'kit_mua_lan.dart';
 import 'kit_pho_hoi.dart';
+import 'kit_ruoc_den.dart';
 import 'kit_tri_an.dart';
+import 'kit_vuon_hoa.dart';
 import 'vn_lunar_calendar.dart';
 
 /// Kiểu hạt rơi / bay trên màn hình.
@@ -112,6 +116,34 @@ enum HolidayTheme {
     secondary: Color(0xFFE0A94E),
     icon: LucideIcons.landmark,
     kit: DiSanKit(),
+  ),
+  giaoThua(
+    label: 'Giao thừa',
+    primary: Color(0xFF7C6FF0),
+    secondary: Color(0xFFF5B83D),
+    icon: LucideIcons.alarmClock,
+    kit: GiaoThuaKit(),
+  ),
+  ruocDen(
+    label: 'Rước đèn',
+    primary: Color(0xFFE8892B),
+    secondary: Color(0xFF4FA3C7),
+    icon: LucideIcons.star,
+    kit: RuocDenKit(),
+  ),
+  langTuyet(
+    label: 'Làng tuyết',
+    primary: Color(0xFF3B8FD9),
+    secondary: Color(0xFFE6B450),
+    icon: LucideIcons.treePine,
+    kit: LangTuyetKit(),
+  ),
+  vuonHoa(
+    label: 'Vườn hoa',
+    primary: Color(0xFFD45FA6),
+    secondary: Color(0xFFF6C344),
+    icon: LucideIcons.heart,
+    kit: VuonHoaKit(),
   ),
   fireworks(
     label: 'Pháo hoa',
@@ -218,13 +250,14 @@ enum VnHoliday {
       HolidayTheme.muaLan,
       HolidayTheme.phoHoi,
       HolidayTheme.langQue,
+      HolidayTheme.giaoThua,
       HolidayTheme.japan,
     ],
   ),
   midAutumn(
     label: 'Tết Trung Thu',
     greeting: 'Trăng tròn đoàn viên, Trung thu an vui!',
-    themes: [HolidayTheme.midAutumn],
+    themes: [HolidayTheme.midAutumn, HolidayTheme.ruocDen],
   ),
   hungKings(
     label: 'Giỗ Tổ Hùng Vương',
@@ -254,12 +287,12 @@ enum VnHoliday {
   womensDay(
     label: 'Quốc tế Phụ nữ 8/3',
     greeting: 'Chúc chị em luôn rạng rỡ và hạnh phúc!',
-    themes: [HolidayTheme.roses],
+    themes: [HolidayTheme.roses, HolidayTheme.vuonHoa],
   ),
   vnWomensDay(
     label: 'Phụ nữ Việt Nam 20/10',
     greeting: 'Chúc chị em ngày 20/10 thật nhiều niềm vui!',
-    themes: [HolidayTheme.roses],
+    themes: [HolidayTheme.roses, HolidayTheme.vuonHoa],
   ),
   newYear(
     label: 'Happy New Year',
@@ -267,6 +300,7 @@ enum VnHoliday {
     themes: [
       HolidayTheme.japan,
       HolidayTheme.fireworks,
+      HolidayTheme.giaoThua,
       HolidayTheme.maiDao,
       HolidayTheme.muaLan,
       HolidayTheme.phoHoi,
@@ -276,7 +310,7 @@ enum VnHoliday {
   christmas(
     label: 'Merry Christmas',
     greeting: 'Giáng sinh an lành và ấm áp!',
-    themes: [HolidayTheme.christmas],
+    themes: [HolidayTheme.christmas, HolidayTheme.langTuyet],
   );
 
   const VnHoliday({

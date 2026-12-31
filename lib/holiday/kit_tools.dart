@@ -185,6 +185,147 @@ void fading(
 }
 
 // ============================================================
+// SAO, ĐÈN, QUÀ
+// ============================================================
+
+/// Ngôi sao [points] cánh bán kính [r], tâm gốc toạ độ, cánh đầu hướng lên.
+Path starShape(double r, {int points = 5, double inner = .42}) => polygon([
+  for (var i = 0; i < points * 2; i++)
+    polar(-math.pi / 2 + i * math.pi / points, i.isEven ? r : r * inner),
+]);
+
+final _sparkle = starShape(1, points: 4, inner: .24);
+
+/// Đốm lấp lánh 4 cánh tại [p], cỡ [r]; [alpha] ≤ 0 → không vẽ.
+void twinkle(Canvas c, Offset p, double r, Color color, double alpha) {
+  if (alpha <= .01) return;
+  halo(c, p, r * 1.7, color, alpha * .45);
+  placed(c, p, k: r, () {
+    c.drawPath(_sparkle, fill(mix(color, Colors.white, .55).thin(alpha)));
+  });
+}
+
+/// Bóng đèn thuỷ tinh treo, gốc toạ độ = đầu đui, cao ~14.
+void glassBulb(Canvas c, Color color) {
+  c.drawRRect(
+    RRect.fromLTRBR(-1.8, 0, 1.8, 4.2, const Radius.circular(.6)),
+    fill(const Color(0xFF55586A)),
+  );
+  final glass = Rect.fromCenter(
+    center: const Offset(0, 9.4),
+    width: 7,
+    height: 10,
+  );
+  c.drawOval(
+    glass,
+    Paint()
+      ..shader = RadialGradient(
+        center: const Alignment(-.3, -.35),
+        colors: [
+          mix(color, Colors.white, .7),
+          color,
+          mix(color, Colors.black, .25),
+        ],
+        stops: const [0, .5, 1],
+      ).createShader(glass),
+  );
+  c.drawOval(
+    Rect.fromCenter(center: const Offset(-1.3, 7.6), width: 1.5, height: 3),
+    fill(Colors.white.thin(.7)),
+  );
+}
+
+final _bowLoop = svg('M0 0 C-.35 -.62 -1 -.78 -1 -.26 C-1 .12 -.5 .14 0 0 Z');
+final _bowTail = svg('M-.1 0 L-.55 .8 L-.34 .72 L-.22 .92 L.06 .06 Z');
+
+/// Nơ ruy băng, nút thắt tại [p], ngang ~ 2 * [s].
+void ribbonBow(Canvas c, Offset p, Color color, double s) {
+  final loop = shade(const Rect.fromLTRB(-1, -.75, 1, .15), [
+    mix(color, Colors.white, .35),
+    color,
+  ]);
+  final tail = fill(mix(color, Colors.black, .15));
+  placed(c, p, k: s, () {
+    for (final side in const [-1.0, 1.0]) {
+      c.save();
+      c.scale(side, 1);
+      c.drawPath(_bowTail, tail);
+      c.drawPath(_bowLoop, loop);
+      c.restore();
+    }
+    c.drawCircle(Offset.zero, .2, fill(mix(color, Colors.white, .15)));
+  });
+}
+
+/// Hộp quà: thân [body] (chưa kể nắp), ruy băng dọc giữa + nơ trên nắp.
+void giftBox(
+  Canvas c,
+  Rect body,
+  Color color,
+  Color ribbon, {
+  bool dots = false,
+}) {
+  final lidH = math.max(4.0, body.height * .2);
+  c.drawRect(
+    body,
+    shade(body, [
+      mix(color, Colors.white, .12),
+      mix(color, Colors.black, .22),
+    ], across: true),
+  );
+  if (dots) {
+    inside(c, Path()..addRect(body), () {
+      final r = body.width * .045;
+      final dot = fill(Colors.white.thin(.45));
+      for (var y = body.top + r * 4; y < body.bottom; y += r * 5) {
+        final odd = ((y - body.top) / (r * 5)).round().isOdd;
+        for (
+          var x = body.left + (odd ? r * 4.5 : r * 2);
+          x < body.right;
+          x += r * 5
+        ) {
+          c.drawCircle(Offset(x, y), r, dot);
+        }
+      }
+    });
+  }
+  final lid = Rect.fromLTRB(
+    body.left - body.width * .05,
+    body.top - lidH,
+    body.right + body.width * .05,
+    body.top + lidH * .25,
+  );
+  c.drawRect(lid, shade(lid, [mix(color, Colors.white, .3), color]));
+  c.drawRect(
+    Rect.fromLTRB(body.left, lid.bottom, body.right, lid.bottom + 1.2),
+    fill(Colors.black.thin(.14)),
+  );
+  final w = body.width * .1;
+  final band = Rect.fromLTRB(
+    body.center.dx - w,
+    lid.top,
+    body.center.dx + w,
+    body.bottom,
+  );
+  c.drawRect(
+    band,
+    shade(band, [
+      mix(ribbon, Colors.white, .3),
+      ribbon,
+      mix(ribbon, Colors.black, .18),
+    ], across: true),
+  );
+  ribbonBow(c, Offset(body.center.dx, lid.top), ribbon, body.width * .26);
+}
+
+/// Trái tim cao ~1, tâm gốc toạ độ.
+final heartShape = svg(
+  'M0 .5 C-.2 .3 -.5 .1 -.5 -.15 C-.5 -.38 -.34 -.5 -.2 -.5 '
+  'C-.1 -.5 -.03 -.45 0 -.36 C.03 -.45 .1 -.5 .2 -.5 '
+  'C.34 -.5 .5 -.38 .5 -.15 C.5 .1 .2 .3 0 .5 Z',
+);
+
+// ============================================================
 // HOA SEN
 // ============================================================
 

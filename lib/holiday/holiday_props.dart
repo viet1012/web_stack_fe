@@ -1181,12 +1181,9 @@ class HolidayPropPainter extends CustomPainter {
         _roseVase(canvas, v);
       case HolidayTheme.christmas:
         _xmasTree(canvas, v);
-      case HolidayTheme.muaLan ||
-          HolidayTheme.phoHoi ||
-          HolidayTheme.langQue ||
-          HolidayTheme.triAn ||
-          HolidayTheme.diSan:
-        theme.kit!.prop(canvas, v, k);
+      case _:
+        // Theme có bộ hình riêng (kit_*.dart).
+        theme.kit?.prop(canvas, v, k);
     }
     canvas.restore();
   }
