@@ -187,7 +187,7 @@ File cũ không còn được import ở đâu (có thể xoá): `screens/port_s
   (chấm xanh nếu không có site offline, đỏ nếu có).
 - Màn rộng: **search + bộ lọc All/Online/Offline nằm cùng hàng tiêu đề** (tiết kiệm chiều cao). Màn hẹp: xuống hàng riêng.
 - Nút **ẩn/hiện preview** (icon ảnh): bật/tắt ảnh preview của **tất cả** card cùng lúc, nhớ lựa chọn (`itpro.showPreview`).
-- Nút **Lịch làm việc** (icon tờ lịch ghi ngày hôm nay): popover đếm ngược đến kỳ nghỉ kế tiếp + lịch tháng (kèm âm lịch), chọn ca Hành chính & Ca A / Ca B. Hôm nay = ô nền đậm có vòng sáng, ngày đã qua xám đi. **Xem cả năm** → dialog 12 tháng + thanh tiến độ năm và số ngày nghỉ còn lại. Có thông báo lịch năm mới → thêm 1 `WorkYear` vào `WorkCalendar.years` trong [`work_calendar.dart`](lib/calendar/work_calendar.dart).
+- Nút **Lịch làm việc** (icon tờ lịch ghi ngày hôm nay): popover đếm ngược đến kỳ nghỉ kế tiếp + lịch tháng (kèm âm lịch), chọn ca Hành chính & Ca A / Ca B. Hôm nay = ô nền đậm có vòng sáng, ngày đã qua xám đi. **Xem cả năm** → dialog 12 tháng (kèm âm lịch) + thanh tiến độ năm và số ngày nghỉ còn lại. Có thông báo lịch năm mới → thêm 1 `WorkYear` vào `WorkCalendar.years` trong [`work_calendar.dart`](lib/calendar/work_calendar.dart).
 - Nút **Giao diện** (icon bảng màu, chấm nhỏ = màu chủ đề đang dùng): mở popover chọn **Sáng/Tối** + **trang trí ngày lễ** ([mục 11](#holiday)) + **chủ đề màu** ([mục 6](#theme)).
 - Nút **Refresh** (chụp lại ảnh + gọi lại status, khoá 10s).
 - Phím tắt: `/` focus ô search, `Esc` xoá search.

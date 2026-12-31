@@ -308,7 +308,7 @@ class _WorkYearDialogState extends State<WorkYearDialog> {
         child: ConstrainedBox(
           constraints: BoxConstraints(
             maxWidth: 1240,
-            maxHeight: (size.height - (small ? 20 : 48)).clamp(0, 760),
+            maxHeight: (size.height - (small ? 20 : 48)).clamp(0, 860),
           ),
           child: Material(
             color: c.surface,
@@ -507,8 +507,9 @@ class _WorkYearDialogState extends State<WorkYearDialog> {
 // ============================================================
 
 /// Lưới T2 → CN. Các ngày nghỉ cùng loại liền nhau nối thành 1 dải màu.
-/// [large] = popover (ô cao, có ngày âm lịch); mặc định = ô nhỏ, đủ 6 hàng để
-/// 12 tháng cao bằng nhau.
+/// Dưới mỗi ngày là ngày âm lịch, mùng 1 ghi kèm tháng (1/2).
+/// [large] = popover (ô to); mặc định = ô nhỏ, đủ 6 hàng để 12 tháng cao bằng
+/// nhau.
 /// Ngày đã qua xám đi; hôm nay có [_TodayMark].
 class _MonthGrid extends StatelessWidget {
   /// null = năm chưa có lịch nghỉ → chỉ hiện ngày.
@@ -573,6 +574,12 @@ class _MonthGrid extends StatelessWidget {
     );
   }
 
+  /// Đổi âm lịch tốn nhiều phép tính, mà trỏ chuột trong lịch năm là dựng lại cả
+  /// 365 ô → nhớ kết quả.
+  static final _lunarCache = <DateTime, LunarDate>{};
+  static LunarDate _lunarOf(DateTime date) =>
+      _lunarCache.putIfAbsent(date, () => VnLunarCalendar.fromSolar(date));
+
   /// Thứ 7 xanh dương, CN đỏ (như lịch giấy); ngày thường null.
   static Color? _weekendColor(BuildContext context, int weekday) =>
       switch (weekday) {
@@ -583,7 +590,7 @@ class _MonthGrid extends StatelessWidget {
       };
 
   Widget _cell(BuildContext context, int day, int count) {
-    final h = large ? 38.0 : 23.0;
+    final h = large ? 38.0 : 28.0;
     if (day < 1 || day > count) return SizedBox(height: h);
 
     final c = context.dash;
@@ -613,10 +620,8 @@ class _MonthGrid extends StatelessWidget {
               _weekendColor(context, date.weekday) ??
               c.text;
 
-    final lunar = off != null || large ? VnLunarCalendar.fromSolar(date) : null;
-    final lunarText = lunar == null
-        ? ''
-        : (lunar.day == 1 ? '1/${lunar.month}' : '${lunar.day}');
+    final lunar = _lunarOf(date);
+    final newMoon = lunar.day == 1;
 
     Widget cell = AnimatedOpacity(
       duration: Motion.of(context, Motion.fast),
@@ -663,20 +668,22 @@ class _MonthGrid extends StatelessWidget {
                     fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
-                if (large)
-                  Text(
-                    lunarText,
-                    textScaler: TextScaler.noScaling,
-                    style: TextStyle(
-                      color: past
-                          ? fg
-                          : color != null || isToday
-                          ? fg.withValues(alpha: .85)
-                          : c.muted,
-                      fontSize: 9.5,
-                      height: 1.15,
-                    ),
+                Text(
+                  newMoon ? '1/${lunar.month}' : '${lunar.day}',
+                  textScaler: TextScaler.noScaling,
+                  style: TextStyle(
+                    color: past
+                        ? fg
+                        : color != null || isToday
+                        ? fg.withValues(alpha: .85)
+                        : newMoon
+                        ? c.text
+                        : c.muted,
+                    fontSize: large ? 9.5 : 8.5,
+                    fontWeight: newMoon ? FontWeight.w700 : null,
+                    height: 1.15,
                   ),
+                ),
               ],
             ),
           ],
@@ -685,7 +692,6 @@ class _MonthGrid extends StatelessWidget {
     );
 
     if (off != null || isToday) {
-      final l = lunar ?? VnLunarCalendar.fromSolar(date);
       cell = Tooltip(
         message: [
           [
@@ -695,7 +701,7 @@ class _MonthGrid extends StatelessWidget {
           ].join(' · '),
           [
             if (kind != null) kind.description,
-            'Âm lịch ${l.day}/${l.month}',
+            'Âm lịch ${lunar.day}/${lunar.month}',
           ].join(' · '),
         ].join('\n'),
         child: cell,
